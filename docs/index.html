@@ -9,7 +9,7 @@
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
        display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px}
-  .wrap{max-width:520px;width:100%}
+  .wrap{max-width:520px;width:100%;padding-bottom:24px}
   .hero{display:flex;align-items:center;gap:14px;margin-bottom:6px}
   .hero img{width:58px;height:58px;border-radius:15px;box-shadow:0 8px 24px rgba(255,107,61,.22)}
   h1{font-size:28px;margin:0 0 6px}
@@ -17,11 +17,13 @@
   .sub{color:var(--sub);margin:0 0 24px;font-size:14px}
   .hero .sub{margin:3px 0 0}
   .card{background:var(--card);border-radius:16px;padding:20px;margin-bottom:16px}
-  .btn{display:block;text-align:center;background:var(--accent);color:#fff;text-decoration:none;
-       padding:14px;border-radius:12px;font-weight:600;margin-bottom:12px}
+  .btn{display:block;width:100%;text-align:center;background:var(--accent);color:#fff;text-decoration:none;
+       border:0;font:inherit;cursor:pointer;padding:14px;border-radius:12px;font-weight:600;margin-bottom:12px}
+  .btn:active{transform:translateY(1px)}
   .btn.ghost{background:transparent;border:1px solid #2a2d38;color:var(--sub);font-weight:400;font-size:14px;padding:10px}
-  ol{margin:0;padding-left:20px;color:var(--sub);font-size:14px}
-  li{margin:6px 0}
+  ol{margin:0;padding-left:0;color:var(--sub);font-size:14px;list-style:none;counter-reset:step}
+  li{margin:6px 0;position:relative;padding-left:26px;counter-increment:step}
+  li::before{content:counter(step) ".";position:absolute;left:0;color:var(--txt)}
   .qr{text-align:center}
   .qr img{width:180px;height:180px;background:#fff;padding:8px;border-radius:12px}
   .meta{color:var(--sub);font-size:12px;text-align:center;margin-top:20px}
@@ -37,35 +39,74 @@
       <p class="sub">影视聚合播放器 · Android｜<span id="ver">最新版</span></p>
     </div>
   </div>
-  <p class="sub">App 名：影视仓｜Web 端叫放映厅</p>
+  <p class="sub">安卓手机装这一个就行 · 不用注册 · 装好直接搜片</p>
 
   <div class="card">
-    <a class="btn" id="dl" href="https://github.com/lxl-65/yingyin/releases/latest">下载最新版 APK</a>
-    <a class="btn ghost" href="https://github.com/lxl-65/yingyin/releases">查看所有版本</a>
-    <ol>
-      <li>点上面的按钮下载 APK（微信里打不开，请用浏览器打开本页）</li>
-      <li>安装时选择「允许安装未知来源应用」</li>
-      <li>打开即用，源会自动更新，不用手动配置</li>
+    <a class="btn" id="dl" href="https://github.com/lxl-65/yingyin/releases/download/v0.3.9/yingyin-0.3.9.apk" download>一键下载安装包</a>
+    <button class="btn ghost" id="copy" type="button">复制下载页链接</button>
+    <p class="sub" id="hint" style="margin:12px 0 0;text-align:center">当前版本 0.3.9 · 安卓 5.0 以上</p>
+
+    <ol style="margin-top:18px">
+      <li>点「一键下载安装包」，等下载完成</li>
+      <li>点开下载好的文件，允许「安装未知来源应用」</li>
+      <li>装好直接打开，片源会自动更新，不用配置</li>
       <li>已装旧版可直接覆盖安装，收藏和观看记录会保留</li>
-      <li>第一次从旧版升级需手动装一次；从 0.3.3 起，App 启动会自动提示后续更新</li>
+      <li>微信 / QQ 里点不动？点右上角「…」→「在浏览器打开」</li>
     </ol>
   </div>
 
   <div class="card qr">
-    <img src="qr.png" alt="扫码下载">
-    <div class="sub" style="margin:10px 0 0">手机扫码打开本页</div>
+    <img src="qr.png" alt="扫码打开下载页">
+    <div class="sub" style="margin:10px 0 0">手机扫码打开本页<br>把本页链接发给朋友，他点按钮就能装</div>
   </div>
 
   <p class="meta">本应用仅聚合公开接口，不存储、不传播任何影视内容。<br>订阅源：<code>/sub.json</code> · 版本信息：<code>/version.json</code></p>
 </div>
 <script>
-fetch('version.json', {cache: 'no-store'})
-  .then(function (r) { return r.json() })
-  .then(function (v) {
-    var el = document.getElementById('ver')
-    if (el && v.versionName) el.textContent = '最新版 ' + v.versionName
+(function () {
+  var PAGE = 'https://lxl-65.github.io/yingyin/'
+  var dl = document.getElementById('dl')
+  var hint = document.getElementById('hint')
+  var copy = document.getElementById('copy')
+  var ver = document.getElementById('ver')
+
+  fetch('version.json', { cache: 'no-store' })
+    .then(function (r) { return r.json() })
+    .then(function (v) {
+      if (v.apk) {
+        dl.href = v.apk
+        dl.setAttribute('download', '')
+      }
+      if (v.versionName) {
+        hint.textContent = '当前版本 ' + v.versionName + ' · 安卓 5.0 以上'
+        ver.textContent = '最新版 ' + v.versionName
+      }
+    })
+    .catch(function () {})
+
+  function copied () {
+    copy.textContent = '已复制，发给朋友即可'
+    setTimeout(function () { copy.textContent = '复制下载页链接' }, 2200)
+  }
+  function fallback () {
+    var i = document.createElement('textarea')
+    i.value = PAGE
+    i.style.position = 'fixed'
+    i.style.opacity = '0'
+    document.body.appendChild(i)
+    i.select()
+    try { document.execCommand('copy'); copied() }
+    catch (e) { window.prompt('复制这个链接发给朋友：', PAGE) }
+    document.body.removeChild(i)
+  }
+  copy.addEventListener('click', function () {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(PAGE).then(copied, fallback)
+    } else {
+      fallback()
+    }
   })
-  .catch(function () {})
+})()
 </script>
 </body>
 </html>
