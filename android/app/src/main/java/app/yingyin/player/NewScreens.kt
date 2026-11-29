@@ -41,7 +41,9 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
@@ -62,6 +64,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -2051,6 +2055,13 @@ private fun MeScreenV2(
     val history = Library.visibleHistory
     val favorites = Library.visibleFavorites
     val update = Repo.update
+    var pcOnline by remember { mutableStateOf(ServerApi.isOnline()) }
+    var pcNeedsPw by remember { mutableStateOf(ServerApi.authRequired) }
+    var showPcLogin by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        pcOnline = ServerApi.probe(force = true)
+        pcNeedsPw = ServerApi.authRequired
+    }
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding().padding(bottom = 110.dp),
         contentPadding = PaddingValues(bottom = 20.dp)
@@ -2151,6 +2162,32 @@ private fun MeScreenV2(
             }
         }
 
+        item { SectionTitleV2("电脑连接") }
+        item {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(Panel)
+                    .border(1.dp, Stroke.copy(alpha = 0.7f), RoundedCornerShape(15.dp))
+            ) {
+                MeEntryRowV2(
+                    icon = Icons.Outlined.Tv,
+                    title = "PC 放映厅",
+                    value = when {
+                        pcOnline -> "已连接"
+                        pcNeedsPw -> "需要密码"
+                        else -> "未连接"
+                    },
+                    hint = when {
+                        pcOnline -> "片库和线路优先从电脑来；连不上也能用手机自带的"
+                        pcNeedsPw -> "点这里输入电脑上的局域网密码"
+                        else -> "电脑上运行 start.bat，手机连同一个 Wi-Fi"
+                    },
+                    onClick = { showPcLogin = true }
+                )
+            }
+        }
+
         item { SectionTitleV2("设置") }
         item {
             Row(
@@ -2180,10 +2217,82 @@ private fun MeScreenV2(
             Column(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("影视仓 ${BuildConfig.VERSION_NAME} · 本地片库", color = TextDim, fontSize = 9.sp)
                 Spacer(Modifier.height(4.dp))
-                Text("不登录、不上传、不刷积分", color = TextDim.copy(alpha = 0.7f), fontSize = 9.sp)
+                Text("不用账号、不上传、不刷积分", color = TextDim.copy(alpha = 0.7f), fontSize = 9.sp)
             }
         }
     }
+
+    if (showPcLogin) {
+        PcLoginDialogV2(
+            onDismiss = { showPcLogin = false },
+            onSuccess = {
+                pcOnline = true
+                pcNeedsPw = false
+                showPcLogin = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun PcLoginDialogV2(
+    onDismiss: () -> Unit,
+    onSuccess: () -> Unit
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pw by remember { mutableStateOf(ServerApi.password()) }
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        containerColor = Panel,
+        titleContentColor = TextMain,
+        textContentColor = TextSub,
+        title = { Text("连接电脑放映厅", fontFamily = Serif, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                Text(
+                    "电脑上先运行 start.bat，手机连同一个 Wi-Fi。密码在电脑的 data/密码.txt 里。",
+                    color = TextSub,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = pw,
+                    onValueChange = { pw = it; msg = "" },
+                    label = { Text("局域网密码") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (msg.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(msg, color = Color(0xFFE38B7A), fontSize = 11.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy,
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        msg = ""
+                        val ok = ServerApi.login(ctx, pw)
+                        busy = false
+                        if (ok) onSuccess()
+                        else msg = if (ServerApi.authRequired) "密码不对，再试一次" else "连不上：电脑没开，或不在同一个 Wi-Fi"
+                    }
+                }
+            ) { Text(if (busy) "连接中…" else "连接") }
+        },
+        dismissButton = {
+            TextButton(enabled = !busy, onClick = onDismiss) { Text("取消") }
+        }
+    )
 }
 
 @Composable

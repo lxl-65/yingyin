@@ -1,7 +1,7 @@
 {
-  "versionCode": 13,
-  "versionName": "0.3.8",
+  "versionCode": 14,
+  "versionName": "0.3.9",
   "updated": "2026-11-29",
-  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.8/yingyin-0.3.8.apk",
-  "notes": "首页只保留「继续观看」，去掉「最新上线 / 推荐」；片源名改为中文显示；小鸡线路地址跟随当前服务器，不再每部片先白等 3 秒。"
+  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.9/yingyin-0.3.9.apk",
+  "notes": "局域网密码：电脑端和 App 双端生效，手机输入一次后记住；首页数字改成「8 可播 · 6 后端 · 12 未测 · 1 明确失败 · 时间 · 部分数据」，不再把未测算成失败。"
 }

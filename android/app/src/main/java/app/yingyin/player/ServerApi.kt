@@ -1,5 +1,7 @@
 package app.yingyin.player
 
+import android.content.Context
+import android.content.SharedPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -44,6 +46,29 @@ object ServerApi {
 
     @Volatile private var probeAt = 0L
     @Volatile private var probeOk = false
+    @Volatile private var savedPw = ""
+    @Volatile var authRequired = false
+        private set
+
+    fun init(ctx: Context) {
+        val sp: SharedPreferences = ctx.getSharedPreferences("yingyin_server", Context.MODE_PRIVATE)
+        savedPw = sp.getString("password", "") ?: ""
+    }
+
+    fun password(): String = savedPw
+
+    fun hasPassword(): Boolean = savedPw.isNotBlank()
+
+    /** 登录成功后把密码存进 App 私有 SharedPreferences，下次打开不用再输。 */
+    fun rememberPassword(ctx: Context, pw: String) {
+        savedPw = pw
+        ctx.getSharedPreferences("yingyin_server", Context.MODE_PRIVATE)
+            .edit().putString("password", pw).apply()
+    }
+
+    private fun Request.Builder.auth(): Request.Builder = apply {
+        if (savedPw.isNotBlank()) header("X-Yingyin-Password", savedPw)
+    }
 
     /**
      * PC 服务是增强项，不是运行前提。
@@ -56,8 +81,11 @@ object ServerApi {
             val req = Request.Builder()
                 .url("$SERVER_BASE/api/meta")
                 .header("User-Agent", "YingyinApp/0.3")
+                .auth()
                 .build()
-            probeClient.newCall(req).execute().use { it.isSuccessful }
+            val code = probeClient.newCall(req).execute().use { it.code }
+            authRequired = code == 401
+            code in 200..299
         } catch (_: Exception) {
             false
         }
@@ -65,12 +93,42 @@ object ServerApi {
         probeOk
     }
 
+    /** 用密码试连一次；成功就记住，之后所有 PC 请求自动带密码头。 */
+    suspend fun login(ctx: Context, pw: String): Boolean = withContext(Dispatchers.IO) {
+        val p = pw.trim()
+        if (p.isEmpty()) return@withContext false
+        try {
+            val req = Request.Builder()
+                .url("$SERVER_BASE/api/meta")
+                .header("User-Agent", "YingyinApp/0.3")
+                .header("X-Yingyin-Password", p)
+                .build()
+            val code = client.newCall(req).execute().use { it.code }
+            if (code in 200..299) {
+                rememberPassword(ctx, p)
+                authRequired = false
+                probeOk = true
+                probeAt = System.currentTimeMillis()
+                true
+            } else {
+                authRequired = code == 401
+                false
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun isOnline(): Boolean = probeOk
 
     private suspend fun get(path: String): String? = withContext(Dispatchers.IO) {
         try {
-            val req = Request.Builder().url("$SERVER_BASE$path").header("User-Agent", "YingyinApp/0.2").build()
+            val req = Request.Builder().url("$SERVER_BASE$path")
+                .header("User-Agent", "YingyinApp/0.2")
+                .auth()
+                .build()
             client.newCall(req).execute().use { r ->
+                if (r.code == 401) authRequired = true
                 if (r.isSuccessful) r.body?.string() else null
             }
         } catch (_: Exception) {

@@ -15,6 +15,7 @@ class MainActivity : ComponentActivity() {
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
         WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = false
         Repo.init(applicationContext)
+        ServerApi.init(applicationContext)
         setContent { YingyinAppV2() }
     }
 }
