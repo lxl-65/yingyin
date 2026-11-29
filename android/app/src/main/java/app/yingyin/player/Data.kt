@@ -520,7 +520,9 @@ object Repo {
                     }.joinToString(",")
                     Source(
                         j.optString("key", "s$i"),
-                        j.optString("name", "源$i"),
+                        // sub.json v5 起显示名在 display_name，name 已废弃（域名在 host）。
+                        // 老版本订阅（v3/v4）仍然只有 name，保留兜底以免显示成「源N」。
+                        j.optString("display_name").ifBlank { j.optString("name", "源$i") },
                         api,
                         cats,
                         j.optInt("ms", 0),
