@@ -1,7 +1,7 @@
 {
-  "versionCode": 11,
-  "versionName": "0.3.6",
-  "updated": "2026-11-28",
-  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.6/yingyin-0.3.6.apk",
-  "notes": "修复换集后历史仍记着上一集、续播跳错集；切换线路时进度被重置到开头；上一集选过的字幕/音轨跟到新集；服务器详情漏掉粤语/国语版本线路；最近观看、收藏和首页缓存丢失多语种版本；首页多源徽标显示单源。"
+  "versionCode": 12,
+  "versionName": "0.3.7",
+  "updated": "2026-11-29",
+  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.7/yingyin-0.3.7.apk",
+  "notes": "首页「最新上线」改为只收综艺、电视剧、电影，短剧统一放进「短剧」分类；网页端与 App 同规则，短剧分类仍保留完整内容。"
 }
