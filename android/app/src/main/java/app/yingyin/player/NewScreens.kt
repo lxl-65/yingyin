@@ -126,6 +126,9 @@ fun categoryKeyOf(item: Item): String {
     }
 }
 
+/** 首页「最新上线」只收综艺、电视剧、电影；短剧等回各自分类。 */
+fun isHomeFeedItem(item: Item): Boolean = categoryKeyOf(item) in setOf("variety", "series", "movie")
+
 fun categoryTitleOf(key: String): String = when (key) {
     "private" -> "私密"
     "all" -> "全部片单"
@@ -726,11 +729,13 @@ fun HomeScreenV2(
     val sections = remember(items, serverGroups, Repo.serverFeed) {
         if (serverGroups.isNotEmpty()) {
             // 首页只留一条「最新上线」；电影/电视剧/动漫这些整排分类交给底部「分类」页，
-            // 不再在首页重复占掉两屏。
-            val feed = Repo.serverFeed.ifEmpty { serverGroups.firstOrNull()?.items.orEmpty() }
+            // 不再在首页重复占掉两屏。短剧等只在各自分类里出现。
+            val feed = Repo.serverFeed.filter { isHomeFeedItem(it) }
+                .ifEmpty { serverGroups.firstOrNull()?.items.orEmpty().filter { isHomeFeedItem(it) } }
             if (feed.isNotEmpty()) listOf(HomeSectionV2("home", "最新上线", feed)) else emptyList()
         } else if (items.isNotEmpty()) {
-            listOf(HomeSectionV2("home", "最近更新", items.take(30)))
+            val local = items.filter { isHomeFeedItem(it) }
+            listOf(HomeSectionV2("home", "最近更新", local.take(30)))
         } else emptyList()
     }
     val hero = remember(items) { pickHero(items) }
