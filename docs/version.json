@@ -1,7 +1,7 @@
 {
-  "versionCode": 12,
-  "versionName": "0.3.7",
+  "versionCode": 13,
+  "versionName": "0.3.8",
   "updated": "2026-11-29",
-  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.7/yingyin-0.3.7.apk",
-  "notes": "首页「最新上线」改为只收综艺、电视剧、电影，短剧统一放进「短剧」分类；网页端与 App 同规则，短剧分类仍保留完整内容。"
+  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.8/yingyin-0.3.8.apk",
+  "notes": "首页只保留「继续观看」，去掉「最新上线 / 推荐」；片源名改为中文显示；小鸡线路地址跟随当前服务器，不再每部片先白等 3 秒。"
 }
