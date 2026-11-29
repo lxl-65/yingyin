@@ -135,7 +135,7 @@ private const val UA =
     "Mozilla/5.0 (Linux; Android 11; M2007J3SC) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
 /** 家里那台跑 8899 的 PC。只在家用同 Wi-Fi 时尝试；不可达就静默跳过，不拖慢 12 条 API 源。 */
-private const val XJ_BASE = "http://192.168.5.2:8899"
+private const val XJ_BASE = SERVER_BASE   // 以前硬编码 192.168.5.2（那台没有服务），每部片白等 3 秒
 
 fun norm(s: String): String =
     s.replace(Regex("[\\s·:：!！?？,，.。'’\"“”()（）\\[\\]【】《》\\-—_/\\\\|]"), "").lowercase()
