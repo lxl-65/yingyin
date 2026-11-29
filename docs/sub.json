@@ -1,11 +1,20 @@
 {
- "version": 3,
- "updated": "2026-11-26",
- "note": "独立运行清单：去掉只能本机的小鸡源；带真实子分类 map，App 不依赖 PC。",
+ "version": 5,
+ "generated_from": "run_20261129T153654",
+ "checked_at": "2026-11-29 15:36:54",
+ "updated": "2026-11-29",
+ "play_method": "ffprobe_playlist_keyaware(带 #EXT-X-KEY 的源直接探播放表，不探裸段)",
+ "script_sha": "12bdc8be3f10e408",
+ "note": "生成物，勿手改（tools/gen_sub.py）。display_name=显示名，host=域名；ms=null 表示未测到/不可播，别当 0 用；verdict 只降权不隐藏；样本 6 轮，as_of=2026-11-29 15:36:54",
+ "stability": {
+  "as_of": "2026-11-29 15:36:54",
+  "samples": 6
+ },
  "sources": [
   {
-   "key": "s0",
-   "name": "光速资源",
+   "key": "gs",
+   "display_name": "光速资源",
+   "host": "api.guangsuapi.com",
    "api": "http://api.guangsuapi.com/api.php/provide/vod",
    "cats": {
     "movie": "1",
@@ -49,11 +58,20 @@
     "51": "short",
     "52": "series"
    },
-   "ms": 3569
+   "ms": null,
+   "play_ok": false,
+   "verdict": "thin",
+   "success_rate": null,
+   "measured": {
+    "ok": 0,
+    "fail": 1,
+    "untested": 4
+   }
   },
   {
-   "key": "s1",
-   "name": "非凡5",
+   "key": "ffzy5",
+   "display_name": "非凡5",
+   "host": "ffzy5.tv",
    "api": "http://ffzy5.tv/api.php/provide/vod",
    "cats": {
     "movie": "1",
@@ -95,11 +113,20 @@
     "34": "movie",
     "36": "short"
    },
-   "ms": 2727
+   "ms": 4092,
+   "play_ok": true,
+   "verdict": "stable",
+   "success_rate": 1.0,
+   "measured": {
+    "ok": 5,
+    "fail": 0,
+    "untested": 0
+   }
   },
   {
-   "key": "s2",
-   "name": "360资源",
+   "key": "360",
+   "display_name": "360资源",
+   "host": "360zy.com",
    "api": "https://360zy.com/api.php/provide/vod",
    "cats": {
     "movie": "1",
@@ -149,11 +176,20 @@
     "46": "short",
     "51": "short"
    },
-   "ms": 1282
+   "ms": 1430,
+   "play_ok": true,
+   "verdict": "stable",
+   "success_rate": 0.8,
+   "measured": {
+    "ok": 4,
+    "fail": 1,
+    "untested": 0
+   }
   },
   {
-   "key": "s3",
-   "name": "百度资源",
+   "key": "bdzy",
+   "display_name": "百度资源",
+   "host": "api.apibdzy.com",
    "api": "https://api.apibdzy.com/api.php/provide/vod",
    "cats": {
     "movie": "1",
@@ -198,11 +234,20 @@
     "63": "anime",
     "65": "short"
    },
-   "ms": 0
+   "ms": null,
+   "play_ok": false,
+   "verdict": "untested",
+   "success_rate": null,
+   "measured": {
+    "ok": 0,
+    "fail": 0,
+    "untested": 5
+   }
   },
   {
-   "key": "s4",
-   "name": "非凡资源",
+   "key": "ffzy",
+   "display_name": "非凡资源",
+   "host": "api.ffzyapi.com",
    "api": "https://api.ffzyapi.com/api.php/provide/vod",
    "cats": {
     "movie": "1",
@@ -244,11 +289,20 @@
     "34": "movie",
     "36": "short"
    },
-   "ms": 2508
+   "ms": 2165,
+   "play_ok": true,
+   "verdict": "stable",
+   "success_rate": 1.0,
+   "measured": {
+    "ok": 5,
+    "fail": 0,
+    "untested": 0
+   }
   },
   {
-   "key": "s5",
-   "name": "猫眼资源",
+   "key": "maoyan",
+   "display_name": "猫眼资源",
+   "host": "api.maoyanapi.top",
    "api": "https://api.maoyanapi.top/api.php/provide/vod",
    "cats": {
     "movie": "1",
@@ -306,11 +360,20 @@
     "54": "movie",
     "55": "anime"
    },
-   "ms": 738
+   "ms": null,
+   "play_ok": false,
+   "verdict": "thin",
+   "success_rate": null,
+   "measured": {
+    "ok": 0,
+    "fail": 1,
+    "untested": 4
+   }
   },
   {
-   "key": "s6",
-   "name": "暴风资源",
+   "key": "bfzy",
+   "display_name": "暴风资源",
+   "host": "bfzy2.tv",
    "api": "https://bfzy2.tv/api.php/provide/vod",
    "cats": {
     "movie": "20",
@@ -355,11 +418,20 @@
     "58": "short",
     "68": "series"
    },
-   "ms": 0
+   "ms": null,
+   "play_ok": false,
+   "verdict": "untested",
+   "success_rate": null,
+   "measured": {
+    "ok": 0,
+    "fail": 0,
+    "untested": 5
+   }
   },
   {
-   "key": "s7",
-   "name": "魔都资源",
+   "key": "modu",
+   "display_name": "魔都资源",
+   "host": "caiji.moduapi.cc",
    "api": "https://caiji.moduapi.cc/api.php/provide/vod",
    "cats": {
     "movie": "7",
@@ -368,11 +440,20 @@
     "short": "38"
    },
    "map": {},
-   "ms": 0
+   "ms": null,
+   "play_ok": false,
+   "verdict": "stable",
+   "success_rate": 1.0,
+   "measured": {
+    "ok": 4,
+    "fail": 0,
+    "untested": 1
+   }
   },
   {
-   "key": "s8",
-   "name": "豪华资源",
+   "key": "hhzy",
+   "display_name": "豪华资源",
+   "host": "hhzyapi.com",
    "api": "https://hhzyapi.com/api.php/provide/vod",
    "cats": {
     "movie": "2",
@@ -420,11 +501,20 @@
     "52": "short",
     "53": "series"
    },
-   "ms": 10247
+   "ms": null,
+   "play_ok": false,
+   "verdict": "flaky",
+   "success_rate": 0.5,
+   "measured": {
+    "ok": 1,
+    "fail": 1,
+    "untested": 3
+   }
   },
   {
-   "key": "s9",
-   "name": "爱奇艺资源",
+   "key": "iqy",
+   "display_name": "爱奇艺资源",
+   "host": "iqiyizyapi.com",
    "api": "https://iqiyizyapi.com/api.php/provide/vod",
    "cats": {
     "movie": "7",
@@ -476,11 +566,20 @@
     "40": "anime",
     "43": "series"
    },
-   "ms": 1509
+   "ms": null,
+   "play_ok": false,
+   "verdict": "bad",
+   "success_rate": 0.0,
+   "measured": {
+    "ok": 0,
+    "fail": 5,
+    "untested": 0
+   }
   },
   {
-   "key": "s10",
-   "name": "极速资源",
+   "key": "jszy",
+   "display_name": "极速资源",
+   "host": "jszyapi.com",
    "api": "https://jszyapi.com/api.php/provide/vod",
    "cats": {
     "movie": "2",
@@ -528,11 +627,20 @@
     "53": "short",
     "54": "series"
    },
-   "ms": 0
+   "ms": null,
+   "play_ok": false,
+   "verdict": "flaky",
+   "success_rate": 0.5,
+   "measured": {
+    "ok": 1,
+    "fail": 1,
+    "untested": 3
+   }
   },
   {
-   "key": "s11",
-   "name": "红牛资源",
+   "key": "hn2",
+   "display_name": "红牛资源",
+   "host": "www.hongniuzy2.com",
    "api": "https://www.hongniuzy2.com/api.php/provide/vod",
    "cats": {
     "movie": "1",
@@ -577,11 +685,20 @@
     "50": "short",
     "51": "series"
    },
-   "ms": 1706
+   "ms": 6524,
+   "play_ok": true,
+   "verdict": "flaky",
+   "success_rate": 0.67,
+   "measured": {
+    "ok": 2,
+    "fail": 1,
+    "untested": 2
+   }
   },
   {
-   "key": "s12",
-   "name": "红牛3",
+   "key": "hn3",
+   "display_name": "红牛3",
+   "host": "www.hongniuzy3.com",
    "api": "https://www.hongniuzy3.com/api.php/provide/vod",
    "cats": {
     "movie": "1",
@@ -626,11 +743,20 @@
     "50": "short",
     "51": "series"
    },
-   "ms": 1645
+   "ms": 1681,
+   "play_ok": true,
+   "verdict": "stable",
+   "success_rate": 0.8,
+   "measured": {
+    "ok": 4,
+    "fail": 1,
+    "untested": 0
+   }
   },
   {
-   "key": "s13",
-   "name": "魔都2",
+   "key": "mdzy2",
+   "display_name": "魔都2",
+   "host": "www.mdzyapi.com",
    "api": "https://www.mdzyapi.com/api.php/provide/vod",
    "cats": {
     "movie": "7",
@@ -639,11 +765,20 @@
     "short": "38"
    },
    "map": {},
-   "ms": 0
+   "ms": null,
+   "play_ok": false,
+   "verdict": "untested",
+   "success_rate": null,
+   "measured": {
+    "ok": 0,
+    "fail": 0,
+    "untested": 5
+   }
   },
   {
-   "key": "s14",
-   "name": "千里资源",
+   "key": "qlys",
+   "display_name": "千里资源",
+   "host": "www.qlys.cc",
    "api": "https://www.qlys.cc/api.php/provide/vod",
    "cats": {
     "movie": "1",
@@ -674,11 +809,20 @@
     "23": "series",
     "24": "series"
    },
-   "ms": 1734
+   "ms": null,
+   "play_ok": false,
+   "verdict": "flaky",
+   "success_rate": 0.67,
+   "measured": {
+    "ok": 2,
+    "fail": 1,
+    "untested": 2
+   }
   },
   {
-   "key": "s15",
-   "name": "最大资源",
+   "key": "zdy",
+   "display_name": "最大资源",
+   "host": "zuidazy.me",
    "api": "http://zuidazy.me/api.php/provide/vod",
    "cats": {
     "movie": "1",
@@ -730,11 +874,20 @@
     "71": "movie",
     "75": "short"
    },
-   "ms": 4655
+   "ms": null,
+   "play_ok": false,
+   "verdict": "stable",
+   "success_rate": 1.0,
+   "measured": {
+    "ok": 3,
+    "fail": 0,
+    "untested": 2
+   }
   },
   {
-   "key": "s16",
-   "name": "金鹰资源",
+   "key": "jyzy",
+   "display_name": "金鹰资源",
+   "host": "jyzyapi.com",
    "api": "http://jyzyapi.com/provide/vod/from/jinyingm3u8",
    "cats": {
     "series": "1",
@@ -782,11 +935,20 @@
     "46": "short",
     "48": "short"
    },
-   "ms": 0
+   "ms": null,
+   "play_ok": false,
+   "verdict": "thin",
+   "success_rate": null,
+   "measured": {
+    "ok": 0,
+    "fail": 1,
+    "untested": 4
+   }
   },
   {
-   "key": "s17",
-   "name": "虎牙资源",
+   "key": "huya",
+   "display_name": "虎牙资源",
+   "host": "huyazy.net",
    "api": "https://huyazy.net/api.php/provide/vod",
    "cats": {
     "series": "1",
@@ -834,11 +996,20 @@
     "48": "short",
     "50": "short"
    },
-   "ms": 0
+   "ms": 4252,
+   "play_ok": true,
+   "verdict": "flaky",
+   "success_rate": 0.67,
+   "measured": {
+    "ok": 2,
+    "fail": 1,
+    "untested": 2
+   }
   },
   {
-   "key": "s18",
-   "name": "速播资源",
+   "key": "sub",
+   "display_name": "速播资源",
+   "host": "subocj.com",
    "api": "https://subocj.com/api.php/provide/vod",
    "cats": {
     "movie": "1",
@@ -886,11 +1057,20 @@
     "43": "short",
     "45": "short"
    },
-   "ms": 19915
+   "ms": 5353,
+   "play_ok": true,
+   "verdict": "thin",
+   "success_rate": null,
+   "measured": {
+    "ok": 1,
+    "fail": 0,
+    "untested": 4
+   }
   },
   {
-   "key": "s19",
-   "name": "优酷资源",
+   "key": "uku",
+   "display_name": "优酷资源",
+   "host": "api.ukuapi88.com",
    "api": "https://api.ukuapi88.com/api.php/provide/vod",
    "cats": {
     "movie": "1",
@@ -925,11 +1105,20 @@
     "33": "movie",
     "34": "movie"
    },
-   "ms": 0
+   "ms": null,
+   "play_ok": false,
+   "verdict": "thin",
+   "success_rate": null,
+   "measured": {
+    "ok": 1,
+    "fail": 0,
+    "untested": 4
+   }
   },
   {
-   "key": "s20",
-   "name": "豪虎资源",
+   "key": "hhzy_old",
+   "display_name": "豪虎资源",
+   "host": "haohuazy.com",
    "api": "https://haohuazy.com/api.php/provide/vod",
    "cats": {
     "series": "1",
@@ -981,7 +1170,15 @@
     "51": "short",
     "53": "short"
    },
-   "ms": 0
+   "ms": 2672,
+   "play_ok": true,
+   "verdict": "flaky",
+   "success_rate": 0.75,
+   "measured": {
+    "ok": 3,
+    "fail": 1,
+    "untested": 1
+   }
   }
  ]
 }
