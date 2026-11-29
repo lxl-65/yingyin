@@ -228,7 +228,6 @@ fun YingyinAppV2() {
             AppRouteV2.Home -> HomeScreenV2(
                 onSearch = { go(AppRouteV2.Search) },
                 onMe = { go(AppRouteV2.Me) },
-                onOpen = { go(AppRouteV2.Detail(it)) },
                 onResume = { entry ->
                     go(AppRouteV2.Detail(
                         entry.item,
@@ -238,7 +237,7 @@ fun YingyinAppV2() {
                         autoPlay = true
                     ))
                 },
-                onCategory = { key, title -> go(AppRouteV2.Category(key, title)) }
+                onHistory = { go(AppRouteV2.History) }
             )
 
             AppRouteV2.Categories -> CategoriesScreenV2(
@@ -720,96 +719,23 @@ private fun PosterRowV2(items: List<Item>, onOpen: (Item) -> Unit) {
 fun HomeScreenV2(
     onSearch: () -> Unit,
     onMe: () -> Unit,
-    onOpen: (Item) -> Unit,
     onResume: (WatchEntry) -> Unit,
-    onCategory: (String, String) -> Unit
+    onHistory: () -> Unit
 ) {
-    val items = Repo.homeItems.toList()
-    val serverGroups = Repo.serverGroups
-    val sections = remember(items, serverGroups, Repo.serverFeed) {
-        if (serverGroups.isNotEmpty()) {
-            // 首页只留一条「最新上线」；电影/电视剧/动漫这些整排分类交给底部「分类」页，
-            // 不再在首页重复占掉两屏。短剧等只在各自分类里出现。
-            val feed = Repo.serverFeed.filter { isHomeFeedItem(it) }
-                .ifEmpty { serverGroups.firstOrNull()?.items.orEmpty().filter { isHomeFeedItem(it) } }
-            if (feed.isNotEmpty()) listOf(HomeSectionV2("home", "最新上线", feed)) else emptyList()
-        } else if (items.isNotEmpty()) {
-            val local = items.filter { isHomeFeedItem(it) }
-            listOf(HomeSectionV2("home", "最近更新", local.take(30)))
-        } else emptyList()
-    }
-    val hero = remember(items) { pickHero(items) }
-    val history = Library.visibleHistory.firstOrNull()
-    val scope = rememberCoroutineScope()
-    var syncing by remember { mutableStateOf(false) }
-    var booting by remember { mutableStateOf(items.isEmpty()) }
-
-    LaunchedEffect(Unit) {
-        // 有缓存就先出画面；网络刷新放到后台，不再让首页等片源。
-        if (Repo.homeItems.isNotEmpty()) booting = false
-        if (Repo.homeItems.isEmpty()) {
-            // 只显示一次启动骨架，之后即使源全挂也进入空态。
-            booting = true
-        }
-        val serverOk = Repo.loadServerHome()
-        if (!serverOk) Repo.home()
-        booting = false
-    }
-
-    if (booting && items.isEmpty()) {
-        HomeLoadingV2()
-        return
-    }
+    val latest = Library.visibleHistory.firstOrNull()
 
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding().padding(bottom = 110.dp),
         contentPadding = PaddingValues(bottom = 20.dp)
     ) {
         item { TopBarV2(onSearch, onMe) }
-        item {
-            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 13.dp)) {
-                Text(
-                    "今晚，看点什么。",
-                    color = TextMain,
-                    fontFamily = Serif,
-                    fontSize = 27.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 32.sp
-                )
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    "${if (Repo.serverSourceCount > 0) Repo.serverSourceCount else Repo.sources.size} 个源已接入 · 先给你最好的线路",
-                    color = TextSub,
-                    fontSize = 10.sp,
-                    letterSpacing = 0.3.sp
-                )
-            }
-        }
 
-        hero?.let {
-            item { HeroCardV2(it, onOpen = { onOpen(it) }) }
-        }
-
-        if (history != null) {
-            item { SectionTitleV2("继续观看", onMore = { onResume(history) }) }
-            item { ContinueCardV2(history, onOpen = { onResume(history) }) }
-        }
-
-        if (sections.isEmpty() && items.isEmpty()) {
-            item { EmptyHomeV2(onRefresh = { scope.launch { syncing = true; Repo.home(); syncing = false } }, syncing = syncing) }
-        }
-
-        sections.forEach { section ->
-            item(key = "t-${section.key}") {
-                SectionTitleV2(
-                    title = section.title,
-                    count = null,
-                    onMore = { onCategory(if (section.key == "home") "home" else section.key, section.title) }
-                )
-            }
-            item(key = "r-${section.key}") {
-                PosterRowV2(section.items.take(12), onOpen)
-            }
+        // 首页只保留「继续观看」：不做最新上线，也不做本周精选/推荐。
+        if (latest == null) {
+            item { EmptyHomeV2(onSearch) }
+        } else {
+            item { SectionTitleV2("继续观看", onMore = onHistory) }
+            item { ContinueCardV2(latest, onOpen = { onResume(latest) }) }
         }
 
         item {
@@ -817,80 +743,6 @@ fun HomeScreenV2(
                 Text("— 片源会变，好片不会 —", color = TextDim, fontSize = 10.sp, letterSpacing = 1.sp)
                 Spacer(Modifier.height(6.dp))
                 Text("影视仓 · 你的私人片库", color = TextDim.copy(alpha = 0.7f), fontSize = 9.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroCardV2(item: Item, onOpen: () -> Unit) {
-    Row(
-        Modifier
-            .padding(horizontal = 20.dp)
-            .fillMaxWidth()
-            .height(194.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(CardBg, Panel)
-                )
-            )
-            .clickable(onClick = onOpen)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // 竖版海报保持 2:3，不再把横图拉满整块背景——这是首页显得“廉价”的主因。
-        CoverImage(
-            url = item.pic,
-            name = item.name,
-            modifier = Modifier
-                .width(104.dp)
-                .height(156.dp)
-                .clip(RoundedCornerShape(12.dp)),
-            fallbackSize = 34
-        )
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(start = 14.dp),
-            verticalArrangement = Arrangement.Center
-        ) {
-            BadgeV2("本周精选")
-            Spacer(Modifier.height(7.dp))
-            Text(
-                item.name,
-                color = TextMain,
-                fontFamily = Serif,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                lineHeight = 24.sp
-            )
-            Spacer(Modifier.height(5.dp))
-            Text(
-                listOf(item.year, item.type, item.area).filter { it.isNotBlank() }.joinToString("  ·  "),
-                color = TextSub,
-                fontSize = 9.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Accent)
-                        .clickable(onClick = onOpen)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Outlined.PlayArrow, null, tint = Color(0xFF1B0B05), modifier = Modifier.size(15.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text("立即播放", color = Color(0xFF1B0B05), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.width(13.dp))
-                Text("详情 ↗", color = AccentSoft, fontSize = 10.sp)
             }
         }
     }
@@ -950,44 +802,29 @@ private fun ContinueCardV2(entry: WatchEntry, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun HomeLoadingV2() {
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(20.dp)) {
-        WordmarkV2()
-        Spacer(Modifier.height(50.dp))
-        Text("今晚，看点什么。", color = TextMain, fontFamily = Serif, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(22.dp))
-        Box(Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(24.dp)).background(Panel))
-        Spacer(Modifier.height(22.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            repeat(3) {
-                Box(Modifier.width(98.dp).height(146.dp).clip(RoundedCornerShape(13.dp)).background(Panel))
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircularProgressIndicator(color = Accent, modifier = Modifier.size(15.dp), strokeWidth = 2.dp)
-            Text("正在同步 12 个片源…", color = TextSub, fontSize = 11.sp)
-        }
-    }
-}
-
-@Composable
-private fun EmptyHomeV2(onRefresh: () -> Unit, syncing: Boolean) {
+private fun EmptyHomeV2(onSearch: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().padding(32.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 56.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("片源暂时没有响应", color = TextMain, fontFamily = Serif, fontSize = 19.sp)
-        Spacer(Modifier.height(7.dp))
-        Text("检查一下网络，再试一次", color = TextSub, fontSize = 11.sp)
+        Box(
+            Modifier.size(54.dp).clip(CircleShape).background(Panel),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.Search, null, tint = TextSub, modifier = Modifier.size(23.dp))
+        }
         Spacer(Modifier.height(14.dp))
+        Text("还没有观看记录", color = TextMain, fontFamily = Serif, fontSize = 19.sp)
+        Spacer(Modifier.height(7.dp))
+        Text("搜一部想看的，开始你的第一场放映", color = TextSub, fontSize = 11.sp)
+        Spacer(Modifier.height(16.dp))
         Row(
-            Modifier.clip(RoundedCornerShape(50)).background(Accent).clickable(onClick = onRefresh).padding(horizontal = 16.dp, vertical = 9.dp),
+            Modifier.clip(RoundedCornerShape(50)).background(Accent).clickable(onClick = onSearch).padding(horizontal = 18.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Outlined.Refresh, null, tint = Color(0xFF1B0B05), modifier = Modifier.size(15.dp))
+            Icon(Icons.Outlined.Search, null, tint = Color(0xFF1B0B05), modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(5.dp))
-            Text(if (syncing) "同步中…" else "重新同步", color = Color(0xFF1B0B05), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("去搜索", color = Color(0xFF1B0B05), fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>影视仓 0.2 · 交互原型</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<div class="stage">
+  <aside class="intro">
+    <div class="logo">影视仓 <em>0.2</em></div>
+    <div class="eyebrow">PERSONAL CINEMA / INTERACTIVE PROTOTYPE</div>
+    <h1>把找片<br><i>做成一件舒服的事。</i></h1>
+    <p class="lede">不是“海报墙 + 播放器”。这次先把一个真正会每天打开的影视仓，做成能点的样子：真实片名、真实海报、真实源数。</p>
+    <div class="rule"></div>
+    <ul class="bullets">
+      <li><span>01</span>首页：继续观看 + 分类片单</li>
+      <li><span>02</span>详情：本片源数 / 全库源数分开写</li>
+      <li><span>03</span>播放：画质与线路可切换</li>
+      <li><span>04</span>我的：收藏、历史、源状态</li>
+    </ul>
+    <div class="hint">
+      <b>怎么玩</b>
+      点海报进详情，点播放看播放器，点心形收藏；底部三个 Tab 都能切。
+    </div>
+    <div class="preview-note">
+      <span>手机同 Wi-Fi 打开</span>
+      <code id="previewUrl">本机 IP:8904</code>
+    </div>
+    <a class="audit-link" id="auditLink" href="http://localhost:8905/source-audit.html" target="_blank" rel="noreferrer">22 源体检账本 <span>↗</span></a>
+    <a class="audit-link" href="resolver.html" target="_blank" rel="noreferrer">自动选源方案 <span>↗</span></a>
+    <p class="disclaimer">界面为 0.2 交互原型，不是正式 APK；播放为模拟交互，片名与海报来自 8903 预览数据。</p>
+  </aside>
+
+  <main class="phone" id="phone">
+    <div class="statusbar">
+      <span>9:41</span>
+      <span class="status-right">
+        <svg viewBox="0 0 18 12" aria-hidden="true"><path d="M1 9h2V7H1v2Zm4 0h2V5H5v4Zm4 0h2V3H9v6Zm4 0h2V1h-2v8Z"/></svg>
+        <svg viewBox="0 0 18 12" aria-hidden="true"><path d="M9 2c2.5 0 4.8.9 6.6 2.4l-1.2 1.3A8.3 8.3 0 0 0 9 3.7c-2 0-3.9.7-5.4 2L2.4 4.4A9.9 9.9 0 0 1 9 2Zm0 3.6c1.6 0 3 .5 4.2 1.5l-1.2 1.3A4.9 4.9 0 0 0 9 7.3c-1.1 0-2.2.4-3 1.1L4.8 7.1A6.5 6.5 0 0 1 9 5.6Zm0 3.5c.7 0 1.3.2 1.8.6L9 11.5 7.2 9.7c.5-.4 1.1-.6 1.8-.6Z"/></svg>
+        <span class="battery"><i></i></span>
+      </span>
+    </div>
+
+    <!-- 首页 -->
+    <section id="screen-home" class="screen on">
+      <header class="home-head">
+        <div class="home-kicker">影视仓 <span>/ 你的私人片库</span></div>
+        <div class="home-title-row">
+          <h1>今晚，<br><em>看点什么。</em></h1>
+          <button class="avatar" data-nav="me" aria-label="我的">我</button>
+        </div>
+      </header>
+
+      <article class="hero" id="heroCard" data-title="">
+        <div class="hero-bg" id="heroBg"></div>
+        <div class="hero-shade"></div>
+        <div class="hero-issue">01 <span>FEATURE</span></div>
+        <div class="hero-poster" id="heroPoster"></div>
+        <div class="hero-content">
+          <span class="tag">本周精选</span>
+          <h2 id="heroTitle">正在加载</h2>
+          <p id="heroMeta"></p>
+          <div class="hero-actions">
+            <button class="round-play" id="heroPlay" aria-label="播放">
+              <svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5-10-6.5Z"/></svg>
+            </button>
+            <button class="hero-link" id="heroDetail">查看详情 <span>↗</span></button>
+          </div>
+        </div>
+      </article>
+
+      <div class="section-head">
+        <h2>继续观看</h2>
+        <span id="continueMeta">上次没看完</span>
+      </div>
+      <div id="continueCard"></div>
+
+      <div id="homeSections"></div>
+
+      <footer class="home-foot">
+        <span>22 条源 · 12 条 App 订阅</span>
+        <span>数据来自 8903 预览</span>
+      </footer>
+    </section>
+
+    <!-- 搜索 -->
+    <section id="screen-search" class="screen">
+      <header class="page-head">
+        <div class="home-kicker">EXPLORE / 搜索</div>
+        <h1>找到想看的。</h1>
+      </header>
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg>
+        <input id="searchInput" type="search" placeholder="片名、演员、类型" autocomplete="off" spellcheck="false">
+        <button id="searchClear" class="search-clear" aria-label="清空">×</button>
+      </div>
+      <div class="hot-label">热门搜索</div>
+      <div class="hot-chips" id="hotChips"></div>
+      <div class="section-head compact">
+        <h2 id="searchHead">最近入库</h2>
+        <span id="searchCount"></span>
+      </div>
+      <div id="searchResults" class="result-list"></div>
+    </section>
+
+    <!-- 分类全部 -->
+    <section id="screen-category" class="screen">
+      <header class="page-head with-back">
+        <button class="back-btn" data-back aria-label="返回">‹</button>
+        <div>
+          <div class="home-kicker">COLLECTION</div>
+          <h1 id="categoryTitle">电影</h1>
+        </div>
+      </header>
+      <div class="section-head compact">
+        <h2 id="categorySub">全部片单</h2>
+        <span id="categoryCount"></span>
+      </div>
+      <div id="categoryGrid" class="poster-grid"></div>
+    </section>
+
+    <!-- 详情 -->
+    <section id="screen-detail" class="screen detail-screen">
+      <div class="detail-backdrop" id="detailBackdrop"></div>
+      <div class="detail-shade"></div>
+      <div class="detail-topbar">
+        <button class="glass-btn" data-back aria-label="返回">‹</button>
+        <span class="prototype-pill">PROTOTYPE</span>
+        <button class="glass-btn" id="detailFav" data-fav aria-label="收藏">
+          <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.7A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"></path></svg>
+        </button>
+      </div>
+      <div class="detail-content">
+        <div class="detail-kicker" id="detailKicker">FILM / 2026</div>
+        <h1 id="detailTitle">—</h1>
+        <div class="detail-meta" id="detailMeta"></div>
+        <div class="source-summary">
+          <span class="live-dot"></span>
+          <b id="detailSources">本片 0 个源</b>
+          <span class="source-total">/ 全库 22</span>
+        </div>
+        <div class="detail-actions">
+          <button class="btn-primary" id="detailPlay">
+            <svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5-10-6.5Z"/></svg>
+            播放
+          </button>
+          <button class="btn-ghost" id="detailFavText">收藏</button>
+        </div>
+        <p class="detail-desc" id="detailDesc">片源简介暂缺。这里保留正式版的信息层级：海报、年份、地区、类型、简介、线路与选集。</p>
+
+        <div class="section-head compact">
+          <h2>片源线路</h2>
+          <span>点一下切换</span>
+        </div>
+        <div class="source-chips" id="detailSourceChips"></div>
+
+        <div class="section-head compact">
+          <h2>选集</h2>
+          <span id="detailEpisodesHint">演示选集</span>
+        </div>
+        <div class="episodes" id="detailEpisodes"></div>
+      </div>
+    </section>
+
+    <!-- 播放器 -->
+    <section id="screen-player" class="screen player-screen">
+      <div class="player-bg" id="playerBg"></div>
+      <div class="player-shade"></div>
+      <div class="player-top">
+        <button class="glass-btn" data-player-back aria-label="返回">‹</button>
+        <div class="player-title">
+          <b id="playerTitle">—</b>
+          <span id="playerSub">交互播放演示</span>
+        </div>
+        <button class="glass-btn" data-player-sheet aria-label="线路与画质">
+          <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"></path></svg>
+        </button>
+      </div>
+      <div class="player-center">
+        <button class="player-play" id="playerPlay" aria-label="播放/暂停">
+          <svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5-10-6.5Z"/></svg>
+        </button>
+      </div>
+      <div class="player-bottom">
+        <div class="quality-row">
+          <button class="quality-chip" id="qualityChip" data-player-sheet>自动选优 · 1080P</button>
+          <span id="qualityWarn"></span>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-track"><i id="playerProgress"></i></div>
+          <div class="time-row"><span id="playerTime">00:00</span><span id="playerDuration">02:18:00</span></div>
+        </div>
+        <div class="player-controls">
+          <button data-player-back aria-label="后退10秒">↶ 10</button>
+          <button id="playerToggle" aria-label="播放/暂停">暂停</button>
+          <button data-player-sheet>线路</button>
+          <button data-player-sheet>画质</button>
+        </div>
+        <div class="player-tip">模拟播放界面 · 点线路可切换 / 点中间暂停</div>
+      </div>
+    </section>
+
+    <!-- 我的 -->
+    <section id="screen-me" class="screen">
+      <header class="page-head">
+        <div class="home-kicker">PROFILE / 我的</div>
+        <h1>我的影视仓</h1>
+      </header>
+      <div class="profile-card">
+        <div class="profile-avatar">我</div>
+        <div class="profile-info">
+          <b>本地模式</b>
+          <p>不登录 · 片单与进度只在这台手机</p>
+        </div>
+        <span class="profile-badge">0.2</span>
+      </div>
+      <div class="stat-row">
+        <div><b id="statFav">0</b><span>收藏</span></div>
+        <div><b id="statHistory">0</b><span>看过</span></div>
+        <div><b id="statSource">12</b><span>App 源</span></div>
+      </div>
+      <div class="source-card">
+        <div class="source-card-head"><span class="live-dot"></span><b>源状态</b><span>刚刚</span></div>
+        <p><b id="meOnline">6</b> 个快源已返回 · 6 条慢源/失败待补</p>
+        <div class="source-meter"><i></i></div>
+        <button class="text-link" data-nav="home">去片库继续看 <span>↗</span></button>
+      </div>
+      <div class="menu-list">
+        <button class="menu-row" data-menu="history"><span class="menu-icon">↺</span><span><b>观看历史</b><em>接着上次的进度</em></span><i>›</i></button>
+        <button class="menu-row" data-menu="favorites"><span class="menu-icon">♡</span><span><b>我的收藏</b><em>想看的，都在这里</em></span><i>›</i></button>
+        <button class="menu-row" data-menu="sources"><span class="menu-icon">◉</span><span><b>片源状态</b><em>22 条源 · 12 条订阅</em></span><i>›</i></button>
+        <button class="menu-row" data-menu="settings"><span class="menu-icon">◌</span><span><b>播放与画质</b><em>自动选优 / 只选高清</em></span><i>›</i></button>
+        <button class="menu-row" data-menu="about"><span class="menu-icon">i</span><span><b>关于影视仓</b><em>0.2.0 prototype</em></span><i>›</i></button>
+      </div>
+      <p class="me-note">正式版：片源体检、更新、播放设置都会在这里，不再藏进“设置”深处。</p>
+    </section>
+
+    <!-- 底栏 -->
+    <nav class="tabbar" id="tabbar" aria-label="主导航">
+      <button class="tab on" data-nav="home">
+        <svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20h-6v-5h-4v5H4V10.5Z"></path></svg>
+        <span>首页</span>
+      </button>
+      <button class="tab" data-nav="search">
+        <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg>
+        <span>搜索</span>
+      </button>
+      <button class="tab" data-nav="me">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c.6-4 3-6 7-6s6.4 2 7 6"></path></svg>
+        <span>我的</span>
+      </button>
+    </nav>
+
+    <div class="toast" id="toast" role="status"></div>
+    <div class="sheet-backdrop" id="sheetBackdrop"></div>
+    <aside class="sheet" id="sheet" aria-label="线路与画质">
+      <div class="sheet-grip"></div>
+      <div class="sheet-head"><b>线路与画质</b><button id="sheetClose" aria-label="关闭">×</button></div>
+      <p class="sheet-note">正式版会按实测码率排序；当前为原型演示。</p>
+      <div id="sheetLines" class="sheet-lines"></div>
+    </aside>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

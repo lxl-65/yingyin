@@ -1,0 +1,1537 @@
+{
+  "generatedAt": "2026-11-22T16:12:30.334Z",
+  "api": "http://localhost:8903",
+  "sourcesTotal": 22,
+  "appSources": 12,
+  "sections": [
+    {
+      "cat": "movie",
+      "name": "电影",
+      "alive": 16,
+      "total": 22,
+      "items": [
+        {
+          "id": "100086",
+          "tid": "6",
+          "cat": "movie",
+          "title": "天使与恶徒",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261027-1/0a092bacb917ca934590e93ed5a6f353.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjEwMjctMS8wYTA5MmJhY2I5MTdjYTkzNDU5MGU5M2VkNWE2ZjM1My5qcGc",
+          "year": "2026",
+          "area": "美国",
+          "type": "动作,爱情,西部",
+          "remarks": "HD中字",
+          "tn": "动作片",
+          "score": "9",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "100086",
+              "remarks": "HD中字"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "100086",
+              "remarks": "HD中字"
+            },
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "198179",
+              "remarks": "正片"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "198179",
+              "remarks": "正片"
+            },
+            {
+              "name": "金鹰资源",
+              "s": 16,
+              "id": "162234",
+              "remarks": "正片"
+            },
+            {
+              "name": "速播资源",
+              "s": 18,
+              "id": "162770",
+              "remarks": "正片"
+            },
+            {
+              "name": "豪华资源(旧)",
+              "s": 20,
+              "id": "182218",
+              "remarks": "正片"
+            }
+          ],
+          "sourceCount": 7
+        },
+        {
+          "id": "100502",
+          "tid": "6",
+          "cat": "movie",
+          "title": "索命债",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261122-1/313ed351e2d403c2a2af8edbbba69fbf.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjExMjItMS8zMTNlZDM1MWUyZDQwM2MyYTJhZjhlZGJiYmE2OWZiZi5qcGc",
+          "year": "2024",
+          "area": "印度尼西亚",
+          "type": "动作,惊悚,恐怖",
+          "remarks": "HD中字",
+          "tn": "动作片",
+          "score": "",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "100502",
+              "remarks": "HD中字"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "100502",
+              "remarks": "HD中字"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "88625",
+          "tid": "10",
+          "cat": "movie",
+          "title": "替补悍警",
+          "pic": "https://tu.iqiyizyimg.com/upload/vod/20261122-1/45ef90a883aa0ed7ab9c5bcf9af88151.webp",
+          "picB64": "aHR0cHM6Ly90dS5pcWl5aXp5aW1nLmNvbS91cGxvYWQvdm9kLzIwMjYxMTIyLTEvNDVlZjkwYTg4M2FhMGVkN2FiOWM1YmNmOWFmODgxNTEud2VicA",
+          "year": "2025",
+          "area": "加拿大,美国",
+          "type": "动作,惊悚,犯罪",
+          "remarks": "正片",
+          "tn": "动作片",
+          "score": "",
+          "sources": [
+            {
+              "name": "爱奇艺资源",
+              "s": 9,
+              "id": "88625",
+              "remarks": "正片"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "35215",
+          "tid": "6",
+          "cat": "movie",
+          "title": "大侦探福尔摩斯",
+          "pic": "https://xl.xltupian.com/cover/70efdf2ec9b086079795c442636b55fb.jpg",
+          "picB64": "aHR0cHM6Ly94bC54bHR1cGlhbi5jb20vY292ZXIvNzBlZmRmMmVjOWIwODYwNzk3OTVjNDQyNjM2YjU1ZmIuanBn",
+          "year": "2009",
+          "area": "美国 / 德国",
+          "type": "动作,犯罪,悬疑,动作片",
+          "remarks": "正片",
+          "tn": "动作片",
+          "score": "4",
+          "sources": [
+            {
+              "name": "速播资源",
+              "s": 18,
+              "id": "35215",
+              "remarks": "正片"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "200617",
+          "tid": "7",
+          "cat": "movie",
+          "title": "最后的晚餐",
+          "pic": "https://hongniuzyimage.com/cover/1d43b1097671dbcad9058ca73a3cd454.jpg",
+          "picB64": "aHR0cHM6Ly9ob25nbml1enlpbWFnZS5jb20vY292ZXIvMWQ0M2IxMDk3NjcxZGJjYWQ5MDU4Y2E3M2EzY2Q0NTQuanBn",
+          "year": "2026",
+          "area": "土耳其",
+          "type": "爱情,爱情片",
+          "remarks": "正片",
+          "tn": "爱情片",
+          "score": "4",
+          "sources": [
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "200617",
+              "remarks": "正片"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "200617",
+              "remarks": "正片"
+            },
+            {
+              "name": "金鹰资源",
+              "s": 16,
+              "id": "164672",
+              "remarks": "正片"
+            },
+            {
+              "name": "豪华资源(旧)",
+              "s": 20,
+              "id": "184655",
+              "remarks": "正片"
+            }
+          ],
+          "sourceCount": 4
+        },
+        {
+          "id": "100465",
+          "tid": "6",
+          "cat": "movie",
+          "title": "短兵少年",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261119-1/235e8c5a3600f0bff5e1fc3bc4e69304.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjExMTktMS8yMzVlOGM1YTM2MDBmMGJmZjVlMWZjM2JjNGU2OTMwNC5qcGc",
+          "year": "2026",
+          "area": "大陆",
+          "type": "",
+          "remarks": "HD国语",
+          "tn": "动作片",
+          "score": "",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "100465",
+              "remarks": "HD国语"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "100465",
+              "remarks": "HD国语"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "200405",
+          "tid": "7",
+          "cat": "movie",
+          "title": "守护星",
+          "pic": "https://hongniuzyimage.com/cover/159b3b13cd27b682da2b15774c8e7bff.jpg",
+          "picB64": "aHR0cHM6Ly9ob25nbml1enlpbWFnZS5jb20vY292ZXIvMTU5YjNiMTNjZDI3YjY4MmRhMmIxNTc3NGM4ZTdiZmYuanBn",
+          "year": "2026",
+          "area": "美国",
+          "type": "喜剧,爱情,爱情片",
+          "remarks": "正片",
+          "tn": "爱情片",
+          "score": "3",
+          "sources": [
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "200405",
+              "remarks": "正片"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "200405",
+              "remarks": "正片"
+            },
+            {
+              "name": "金鹰资源",
+              "s": 16,
+              "id": "164458",
+              "remarks": "正片"
+            },
+            {
+              "name": "豪华资源(旧)",
+              "s": 20,
+              "id": "184442",
+              "remarks": "正片"
+            }
+          ],
+          "sourceCount": 4
+        },
+        {
+          "id": "100464",
+          "tid": "6",
+          "cat": "movie",
+          "title": "狼蛇行动",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261119-1/46ab53c83f6ab60ba1291f089b475475.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjExMTktMS80NmFiNTNjODNmNmFiNjBiYTEyOTFmMDg5YjQ3NTQ3NS5qcGc",
+          "year": "2026",
+          "area": "大陆",
+          "type": "动作,犯罪,动作片",
+          "remarks": "HD国语",
+          "tn": "动作片",
+          "score": "5",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "100464",
+              "remarks": "HD国语"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "100464",
+              "remarks": "HD国语"
+            },
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "200462",
+              "remarks": "正片"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "200462",
+              "remarks": "正片"
+            },
+            {
+              "name": "金鹰资源",
+              "s": 16,
+              "id": "164517",
+              "remarks": "正片"
+            },
+            {
+              "name": "速播资源",
+              "s": 18,
+              "id": "165054",
+              "remarks": "正片"
+            },
+            {
+              "name": "豪华资源(旧)",
+              "s": 20,
+              "id": "184501",
+              "remarks": "正片"
+            }
+          ],
+          "sourceCount": 7
+        },
+        {
+          "id": "100441",
+          "tid": "6",
+          "cat": "movie",
+          "title": "生死制暴",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261117-1/48e7d9eb8718ef4843dcb05c7728f007.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjExMTctMS80OGU3ZDllYjg3MThlZjQ4NDNkY2IwNWM3NzI4ZjAwNy5qcGc",
+          "year": "2026",
+          "area": "大陆",
+          "type": "剧情,动作,犯罪",
+          "remarks": "HD国语",
+          "tn": "动作片",
+          "score": "",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "100441",
+              "remarks": "HD国语"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "100441",
+              "remarks": "HD国语"
+            },
+            {
+              "name": "爱奇艺资源",
+              "s": 9,
+              "id": "88405",
+              "remarks": "正片"
+            }
+          ],
+          "sourceCount": 3
+        },
+        {
+          "id": "88350",
+          "tid": "12",
+          "cat": "movie",
+          "title": "辗转漂泊，打算一直单身吗？",
+          "pic": "https://tu.iqiyizyimg.com/upload/vod/20261116-1/04451fcf77c581dbd0c1ce2101685068.webp",
+          "picB64": "aHR0cHM6Ly90dS5pcWl5aXp5aW1nLmNvbS91cGxvYWQvdm9kLzIwMjYxMTE2LTEvMDQ0NTFmY2Y3N2M1ODFkYmQwYzFjZTIxMDE2ODUwNjgud2VicA",
+          "year": "2026",
+          "area": "日本",
+          "type": "剧情,爱情",
+          "remarks": "正片",
+          "tn": "爱情片",
+          "score": "",
+          "sources": [
+            {
+              "name": "爱奇艺资源",
+              "s": 9,
+              "id": "88350",
+              "remarks": "正片"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "100425",
+          "tid": "8",
+          "cat": "movie",
+          "title": "永恒的爱情",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261115-1/099a263b373864d1dc10185dbe57d93c.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjExMTUtMS8wOTlhMjYzYjM3Mzg2NGQxZGMxMDE4NWRiZTU3ZDkzYy5qcGc",
+          "year": "1975",
+          "area": "其他",
+          "type": "剧情,爱情",
+          "remarks": "HD国语",
+          "tn": "爱情片",
+          "score": "7.6",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "100425",
+              "remarks": "HD国语"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "100425",
+              "remarks": "HD国语"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "100410",
+          "tid": "6",
+          "cat": "movie",
+          "title": "完美逃亡",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261114-1/35ca4f1c706dfb5420cf61a2e0a790c6.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjExMTQtMS8zNWNhNGYxYzcwNmRmYjU0MjBjZjYxYTJlMGE3OTBjNi5qcGc",
+          "year": "2009",
+          "area": "美国",
+          "type": "动作,悬疑,惊悚",
+          "remarks": "HD中字",
+          "tn": "动作片",
+          "score": "6.8",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "100410",
+              "remarks": "HD中字"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "100410",
+              "remarks": "HD中字"
+            }
+          ],
+          "sourceCount": 2
+        }
+      ]
+    },
+    {
+      "cat": "series",
+      "name": "电视剧",
+      "alive": 11,
+      "total": 22,
+      "items": [
+        {
+          "id": "180482",
+          "tid": "3",
+          "cat": "series",
+          "title": "芝加哥烈焰第十五季",
+          "pic": "https://hhmage.com/cover/6ce9b6a23a0c8624deee8797ee2825d2.jpg",
+          "picB64": "aHR0cHM6Ly9oaG1hZ2UuY29tL2NvdmVyLzZjZTliNmEyM2EwYzg2MjRkZWVlODc5N2VlMjgyNWQyLmpwZw",
+          "year": "2026",
+          "area": "美国",
+          "type": "剧情,动作,欧美剧",
+          "remarks": "第7集",
+          "tn": "欧美剧",
+          "score": "2",
+          "sources": [
+            {
+              "name": "豪华资源",
+              "s": 8,
+              "id": "180482",
+              "remarks": "第7集"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "93225",
+          "tid": "29",
+          "cat": "series",
+          "title": "女巫农场",
+          "pic": "https://www.mdzypic.com/upload/vod/20261122-1/38955d7f20844d31676c89d3781a7ad0.webp",
+          "picB64": "aHR0cHM6Ly93d3cubWR6eXBpYy5jb20vdXBsb2FkL3ZvZC8yMDI2MTEyMi0xLzM4OTU1ZDdmMjA4NDRkMzE2NzZjODlkMzc4MWE3YWQwLndlYnA",
+          "year": "2026",
+          "area": "英国",
+          "type": "剧情",
+          "remarks": "更新至02集",
+          "tn": "欧美剧",
+          "score": "",
+          "sources": [
+            {
+              "name": "魔都资源",
+              "s": 7,
+              "id": "93225",
+              "remarks": "更新至02集"
+            },
+            {
+              "name": "最大资源",
+              "s": 15,
+              "id": "133628",
+              "remarks": "更新第02集"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "90921",
+          "tid": "33",
+          "cat": "series",
+          "title": "你却爱着一个他泰语",
+          "pic": "https://www.mdzypic.com/upload/vod/20261008-1/b59339228576ecd57d375e1c825b7b49.webp",
+          "picB64": "aHR0cHM6Ly93d3cubWR6eXBpYy5jb20vdXBsb2FkL3ZvZC8yMDI2MTAwOC0xL2I1OTMzOTIyODU3NmVjZDU3ZDM3NWUxYzgyNWI3YjQ5LndlYnA",
+          "year": "2026",
+          "area": "泰国",
+          "type": "剧情,同性",
+          "remarks": "更新至14集",
+          "tn": "泰国剧",
+          "score": "",
+          "sources": [
+            {
+              "name": "魔都资源",
+              "s": 7,
+              "id": "90921",
+              "remarks": "更新至14集"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "90922",
+          "tid": "33",
+          "cat": "series",
+          "title": "你却爱着一个他国语",
+          "pic": "https://www.mdzypic.com/upload/vod/20261008-1/bf5107533770c39f9c6911034ed39d52.webp",
+          "picB64": "aHR0cHM6Ly93d3cubWR6eXBpYy5jb20vdXBsb2FkL3ZvZC8yMDI2MTAwOC0xL2JmNTEwNzUzMzc3MGMzOWY5YzY5MTEwMzRlZDM5ZDUyLndlYnA",
+          "year": "2026",
+          "area": "泰国",
+          "type": "剧情,同性",
+          "remarks": "更新至12集",
+          "tn": "泰国剧",
+          "score": "",
+          "sources": [
+            {
+              "name": "魔都资源",
+              "s": 7,
+              "id": "90922",
+              "remarks": "更新至12集"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "184669",
+          "tid": "3",
+          "cat": "series",
+          "title": "甲虫村",
+          "pic": "https://hhmage.com/cover/f9f08c9ef73765081a25b4e044ba3b13.jpg",
+          "picB64": "aHR0cHM6Ly9oaG1hZ2UuY29tL2NvdmVyL2Y5ZjA4YzllZjczNzY1MDgxYTI1YjRlMDQ0YmEzYjEzLmpwZw",
+          "year": "2019",
+          "area": "俄罗斯",
+          "type": "喜剧,欧美剧",
+          "remarks": "第5集",
+          "tn": "欧美剧",
+          "score": "8",
+          "sources": [
+            {
+              "name": "豪华资源",
+              "s": 8,
+              "id": "184669",
+              "remarks": "第5集"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "184725",
+          "tid": "3",
+          "cat": "series",
+          "title": "夸夸其谈第二季",
+          "pic": "https://hhmage.com/cover/74b8758e3115a7271ceb8023ed7de9b6.jpg",
+          "picB64": "aHR0cHM6Ly9oaG1hZ2UuY29tL2NvdmVyLzc0Yjg3NThlMzExNWE3MjcxY2ViODAyM2VkN2RlOWI2LmpwZw",
+          "year": "2026",
+          "area": "印度",
+          "type": "剧情,喜剧,欧美剧",
+          "remarks": "第3集",
+          "tn": "欧美剧",
+          "score": "7",
+          "sources": [
+            {
+              "name": "豪华资源",
+              "s": 8,
+              "id": "184725",
+              "remarks": "第3集"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "183561",
+          "tid": "3",
+          "cat": "series",
+          "title": "异能研究所第二季",
+          "pic": "https://hhmage.com/cover/59e7c2996d55239b97610016fa4bd46c.jpg",
+          "picB64": "aHR0cHM6Ly9oaG1hZ2UuY29tL2NvdmVyLzU5ZTdjMjk5NmQ1NTIzOWI5NzYxMDAxNmZhNGJkNDZjLmpwZw",
+          "year": "2026",
+          "area": "美国",
+          "type": "科幻,惊悚,恐怖,欧美剧",
+          "remarks": "更新第03集",
+          "tn": "欧美剧",
+          "score": "1",
+          "sources": [
+            {
+              "name": "豪华资源",
+              "s": 8,
+              "id": "183561",
+              "remarks": "第3集"
+            },
+            {
+              "name": "最大资源",
+              "s": 15,
+              "id": "133101",
+              "remarks": "更新第03集"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "91797",
+          "tid": "26",
+          "cat": "series",
+          "title": "驯养守则",
+          "pic": "https://www.mdzypic.com/upload/vod/20261025-1/386d55d38021d05b5c0e2d71a5ab2419.webp",
+          "picB64": "aHR0cHM6Ly93d3cubWR6eXBpYy5jb20vdXBsb2FkL3ZvZC8yMDI2MTAyNS0xLzM4NmQ1NWQzODAyMWQwNWI1YzBlMmQ3MWE1YWIyNDE5LndlYnA",
+          "year": "2026",
+          "area": "大陆",
+          "type": "剧情,同性",
+          "remarks": "更新至06集",
+          "tn": "国产剧",
+          "score": "",
+          "sources": [
+            {
+              "name": "魔都资源",
+              "s": 7,
+              "id": "91797",
+              "remarks": "更新至06集"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "200677",
+          "tid": "6",
+          "cat": "series",
+          "title": "手中鸟",
+          "pic": "https://hongniuzyimage.com/cover/eb777e8677ee384954699fd317baaf8a.jpg",
+          "picB64": "aHR0cHM6Ly9ob25nbml1enlpbWFnZS5jb20vY292ZXIvZWI3NzdlODY3N2VlMzg0OTU0Njk5ZmQzMTdiYWFmOGEuanBn",
+          "year": "2025",
+          "area": "美国",
+          "type": "喜剧,喜剧片",
+          "remarks": "正片",
+          "tn": "喜剧片",
+          "score": "",
+          "sources": [
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "200677",
+              "remarks": "正片"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "200677",
+              "remarks": "正片"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "181665",
+          "tid": "3",
+          "cat": "series",
+          "title": "怨林深处剧版",
+          "pic": "https://hhmage.com/cover/efadf4c1cd9f42797a69782f1d0fc0e2.jpg",
+          "picB64": "aHR0cHM6Ly9oaG1hZ2UuY29tL2NvdmVyL2VmYWRmNGMxY2Q5ZjQyNzk3YTY5NzgyZjFkMGZjMGUyLmpwZw",
+          "year": "2026",
+          "area": "印度尼西亚",
+          "type": "欧美剧",
+          "remarks": "第38集",
+          "tn": "欧美剧",
+          "score": "8",
+          "sources": [
+            {
+              "name": "豪华资源",
+              "s": 8,
+              "id": "181665",
+              "remarks": "第38集"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "93111",
+          "tid": "26",
+          "cat": "series",
+          "title": "两京十五日",
+          "pic": "https://www.mdzypic.com/upload/vod/20261120-1/0273ee1d349234c811b9177f07614be2.webp",
+          "picB64": "aHR0cHM6Ly93d3cubWR6eXBpYy5jb20vdXBsb2FkL3ZvZC8yMDI2MTEyMC0xLzAyNzNlZTFkMzQ5MjM0YzgxMWI5MTc3ZjA3NjE0YmUyLndlYnA",
+          "year": "2026",
+          "area": "大陆",
+          "type": "剧情,古装",
+          "remarks": "更新至08集",
+          "tn": "国产剧",
+          "score": "",
+          "sources": [
+            {
+              "name": "魔都资源",
+              "s": 7,
+              "id": "93111",
+              "remarks": "更新至08集"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "92843",
+          "tid": "29",
+          "cat": "series",
+          "title": "蜜谍",
+          "pic": "https://www.mdzypic.com/upload/vod/20261115-1/bc2a61ddd473578d3d01bcaa7d9ad988.webp",
+          "picB64": "aHR0cHM6Ly93d3cubWR6eXBpYy5jb20vdXBsb2FkL3ZvZC8yMDI2MTExNS0xL2JjMmE2MWRkZDQ3MzU3OGQzZDAxYmNhYTdkOWFkOTg4LndlYnA",
+          "year": "2026",
+          "area": "英国,德国",
+          "type": "剧情,惊悚,犯罪",
+          "remarks": "更新至03集",
+          "tn": "欧美剧",
+          "score": "1",
+          "sources": [
+            {
+              "name": "魔都资源",
+              "s": 7,
+              "id": "92843",
+              "remarks": "更新至03集"
+            },
+            {
+              "name": "豪华资源",
+              "s": 8,
+              "id": "184081",
+              "remarks": "第3集"
+            }
+          ],
+          "sourceCount": 2
+        }
+      ]
+    },
+    {
+      "cat": "anime",
+      "name": "动漫",
+      "alive": 8,
+      "total": 22,
+      "items": [
+        {
+          "id": "99531",
+          "tid": "30",
+          "cat": "anime",
+          "title": "转生贵族凭鉴定技能扭转人生第三季",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20260927-1/4c7451b1baf9fc9a4aa54352912d83d4.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjA5MjctMS80Yzc0NTFiMWJhZjlmYzlhNGFhNTQzNTI5MTJkODNkNC5qcGc",
+          "year": "2026",
+          "area": "日本",
+          "type": "剧情,动画,奇幻",
+          "remarks": "更新至第09集",
+          "tn": "日韩动漫",
+          "score": "",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "99531",
+              "remarks": "更新至第09集"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "99531",
+              "remarks": "更新至第09集"
+            },
+            {
+              "name": "爱奇艺资源",
+              "s": 9,
+              "id": "85727",
+              "remarks": "更新至09集"
+            }
+          ],
+          "sourceCount": 3
+        },
+        {
+          "id": "86114",
+          "tid": "2",
+          "cat": "anime",
+          "title": "魔法姐妹露露与莉莉2",
+          "pic": "https://tu.iqiyizyimg.com/upload/vod/20261005-1/d1345705067970d196d8b5d59092191f.webp",
+          "picB64": "aHR0cHM6Ly90dS5pcWl5aXp5aW1nLmNvbS91cGxvYWQvdm9kLzIwMjYxMDA1LTEvZDEzNDU3MDUwNjc5NzBkMTk2ZDhiNWQ1OTA5MjE5MWYud2VicA",
+          "year": "2026",
+          "area": "日本",
+          "type": "动画,奇幻",
+          "remarks": "更新至08集",
+          "tn": "日韩动漫",
+          "score": "",
+          "sources": [
+            {
+              "name": "爱奇艺资源",
+              "s": 9,
+              "id": "86114",
+              "remarks": "更新至08集"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "86108",
+          "tid": "2",
+          "cat": "anime",
+          "title": "大叔喜欢可爱小玩意",
+          "pic": "https://tu.iqiyizyimg.com/upload/vod/20261005-1/59afa769964a1473b81cff108a3f5739.webp",
+          "picB64": "aHR0cHM6Ly90dS5pcWl5aXp5aW1nLmNvbS91cGxvYWQvdm9kLzIwMjYxMDA1LTEvNTlhZmE3Njk5NjRhMTQ3M2I4MWNmZjEwOGEzZjU3Mzkud2VicA",
+          "year": "2026",
+          "area": "日本",
+          "type": "喜剧,动画",
+          "remarks": "更新至08集",
+          "tn": "日韩动漫",
+          "score": "",
+          "sources": [
+            {
+              "name": "爱奇艺资源",
+              "s": 9,
+              "id": "86108",
+              "remarks": "更新至08集"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "99652",
+          "tid": "30",
+          "cat": "anime",
+          "title": "弱气MAX的大小姐、居然接受了铁腕未婚夫的赌约",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261004-1/c9aa80597dbe2272e5c79cc55b89cec4.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjEwMDQtMS9jOWFhODA1OTdkYmUyMjcyZTVjNzljYzU1Yjg5Y2VjNC5qcGc",
+          "year": "2026",
+          "area": "日本",
+          "type": "爱情,动画,奇幻",
+          "remarks": "更新至第08集",
+          "tn": "日韩动漫",
+          "score": "",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "99652",
+              "remarks": "更新至第08集"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "99652",
+              "remarks": "更新至第08集"
+            },
+            {
+              "name": "爱奇艺资源",
+              "s": 9,
+              "id": "86119",
+              "remarks": "更新至08集"
+            }
+          ],
+          "sourceCount": 3
+        },
+        {
+          "id": "99778",
+          "tid": "30",
+          "cat": "anime",
+          "title": "和没有信徒的女神大人一起攻略异世界",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261011-1/a271b72bc01552ad423913f018422bf3.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjEwMTEtMS9hMjcxYjcyYmMwMTU1MmFkNDIzOTEzZjAxODQyMmJmMy5qcGc",
+          "year": "2026",
+          "area": "日本",
+          "type": "动画,奇幻,冒险",
+          "remarks": "更新至第07集",
+          "tn": "日韩动漫",
+          "score": "",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "99778",
+              "remarks": "更新至第07集"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "99778",
+              "remarks": "更新至第07集"
+            },
+            {
+              "name": "爱奇艺资源",
+              "s": 9,
+              "id": "86486",
+              "remarks": "更新至07集"
+            }
+          ],
+          "sourceCount": 3
+        },
+        {
+          "id": "99653",
+          "tid": "30",
+          "cat": "anime",
+          "title": "一觉醒来坐拥神装和飞船，我决定以买一套独门独户的房子为目标作为佣兵自由地活下去",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261009-1/9f2e9f7f1d134c68a28f5dd1a2d523a4.png",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjEwMDktMS85ZjJlOWY3ZjFkMTM0YzY4YTI4ZjVkZDFhMmQ1MjNhNC5wbmc",
+          "year": "2026",
+          "area": "日本",
+          "type": "动画",
+          "remarks": "更新至第08集",
+          "tn": "日韩动漫",
+          "score": "",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "99653",
+              "remarks": "更新至第08集"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "99653",
+              "remarks": "更新至第08集"
+            },
+            {
+              "name": "爱奇艺资源",
+              "s": 9,
+              "id": "86125",
+              "remarks": "更新至08集"
+            }
+          ],
+          "sourceCount": 3
+        },
+        {
+          "id": "99650",
+          "tid": "30",
+          "cat": "anime",
+          "title": "魔法姐妹露露与莉莉第二季",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261004-1/359cf1576ad5b0b3dd955d1d49f0b550.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjEwMDQtMS8zNTljZjE1NzZhZDViMGIzZGQ5NTVkMWQ0OWYwYjU1MC5qcGc",
+          "year": "2026",
+          "area": "日本",
+          "type": "动画,奇幻",
+          "remarks": "更新至第08集",
+          "tn": "日韩动漫",
+          "score": "",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "99650",
+              "remarks": "更新至第08集"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "99650",
+              "remarks": "更新至第08集"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "99651",
+          "tid": "30",
+          "cat": "anime",
+          "title": "大叔喜欢可爱小玩意动画版",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261004-1/20faccdb775de2cd6d78cf4a1407c7ce.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjEwMDQtMS8yMGZhY2NkYjc3NWRlMmNkNmQ3OGNmNGExNDA3YzdjZS5qcGc",
+          "year": "2026",
+          "area": "日本",
+          "type": "喜剧,动画",
+          "remarks": "更新至第08集",
+          "tn": "日韩动漫",
+          "score": "",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "99651",
+              "remarks": "更新至第08集"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "99651",
+              "remarks": "更新至第08集"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "100509",
+          "tid": "30",
+          "cat": "anime",
+          "title": "愿你在此",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261122-1/e199df6727690d32d57d1e9b2856cfa1.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjExMjItMS9lMTk5ZGY2NzI3NjkwZDMyZDU3ZDFlOWIyODU2Y2ZhMS5qcGc",
+          "year": "2001",
+          "area": "日本",
+          "type": "科幻,动画",
+          "remarks": "已完结",
+          "tn": "日韩动漫",
+          "score": "6.7",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "100509",
+              "remarks": "已完结"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "100509",
+              "remarks": "已完结"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "195762",
+          "tid": "36",
+          "cat": "anime",
+          "title": "大王饶命第三季​",
+          "pic": "https://hongniuzyimage.com/cover/98a9f7225c5ec12e288216ce9c2c60fa.jpg",
+          "picB64": "aHR0cHM6Ly9ob25nbml1enlpbWFnZS5jb20vY292ZXIvOThhOWY3MjI1YzVlYzEyZTI4ODIxNmNlOWMyYzYwZmEuanBn",
+          "year": "2026",
+          "area": "大陆",
+          "type": "都市奇幻,奇幻冒险,2D动画,中国动漫",
+          "remarks": "第16集已完结",
+          "tn": "中国动漫",
+          "score": "",
+          "sources": [
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "195762",
+              "remarks": "第16集已完结"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "195762",
+              "remarks": "第16集已完结"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "100508",
+          "tid": "30",
+          "cat": "anime",
+          "title": "羊之歌",
+          "pic": "https://pic.feifeixiang.com/upload/vod/20261122-1/11b03cbf56aeaa5e6f06ef2a9049f829.jpg",
+          "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjExMjItMS8xMWIwM2NiZjU2YWVhYTVlNmYwNmVmMmE5MDQ5ZjgyOS5qcGc",
+          "year": "2003",
+          "area": "日本",
+          "type": "剧情,动画",
+          "remarks": "已完结",
+          "tn": "日韩动漫",
+          "score": "7.4",
+          "sources": [
+            {
+              "name": "非凡5",
+              "s": 1,
+              "id": "100508",
+              "remarks": "已完结"
+            },
+            {
+              "name": "非凡资源",
+              "s": 4,
+              "id": "100508",
+              "remarks": "已完结"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "200660",
+          "tid": "36",
+          "cat": "anime",
+          "title": "妙万物神仙传之仙人与童子",
+          "pic": "https://hongniuzyimage.com/cover/0589a1f073921b7df495157926d51b12.jpg",
+          "picB64": "aHR0cHM6Ly9ob25nbml1enlpbWFnZS5jb20vY292ZXIvMDU4OWExZjA3MzkyMWI3ZGY0OTUxNTc5MjZkNTFiMTIuanBn",
+          "year": "2026",
+          "area": "大陆",
+          "type": "玄幻,冒险,中国动漫",
+          "remarks": "第6集",
+          "tn": "中国动漫",
+          "score": "",
+          "sources": [
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "200660",
+              "remarks": "第6集"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "200660",
+              "remarks": "第6集"
+            }
+          ],
+          "sourceCount": 2
+        }
+      ]
+    },
+    {
+      "cat": "variety",
+      "name": "综艺",
+      "alive": 9,
+      "total": 22,
+      "items": [
+        {
+          "id": "200696",
+          "tid": "40",
+          "cat": "variety",
+          "title": "2026MAMA颁奖典礼",
+          "pic": "https://hongniuzyimage.com/cover/2a8180d42ce8df22c264c36b6050ed84.jpg",
+          "picB64": "aHR0cHM6Ly9ob25nbml1enlpbWFnZS5jb20vY292ZXIvMmE4MTgwZDQyY2U4ZGYyMmMyNjRjMzZiNjA1MGVkODQuanBn",
+          "year": "2026",
+          "area": "韩国",
+          "type": "音乐,真人秀,日韩综艺",
+          "remarks": "Day1第2期",
+          "tn": "日韩综艺",
+          "score": "",
+          "sources": [
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "200696",
+              "remarks": "Day1第2期"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "200696",
+              "remarks": "Day1第2期"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "107609",
+          "tid": "34",
+          "cat": "variety",
+          "title": "听，谁在唱歌第二季",
+          "pic": "https://www.imgzy360.com:7788/upload/vod/20261012-1/693c3abd26e6655bbaca06e8dc424e9e.jpg",
+          "picB64": "aHR0cHM6Ly93d3cuaW1nenkzNjAuY29tOjc3ODgvdXBsb2FkL3ZvZC8yMDI2MTAxMi0xLzY5M2MzYWJkMjZlNjY1NWJiYWNhMDZlOGRjNDI0ZTllLmpwZw",
+          "year": "2026",
+          "area": "大陆",
+          "type": "",
+          "remarks": "更新至20261122期",
+          "tn": "大陆综艺",
+          "score": "",
+          "sources": [
+            {
+              "name": "360资源",
+              "s": 2,
+              "id": "107609",
+              "remarks": "更新至20261122期"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "153594",
+          "tid": "40",
+          "cat": "variety",
+          "title": "认识的哥哥",
+          "pic": "https://hongniuzyimage.com/cover/52ffd5da86cd8da17ba4c7d8b0893557.jpg",
+          "picB64": "aHR0cHM6Ly9ob25nbml1enlpbWFnZS5jb20vY292ZXIvNTJmZmQ1ZGE4NmNkOGRhMTdiYTRjN2Q4YjA4OTM1NTcuanBn",
+          "year": "2020",
+          "area": "韩国",
+          "type": "韩综,日韩综艺",
+          "remarks": "第261121期",
+          "tn": "日韩综艺",
+          "score": "",
+          "sources": [
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "153594",
+              "remarks": "第261121期"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "153594",
+              "remarks": "第261121期"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "200695",
+          "tid": "40",
+          "cat": "variety",
+          "title": "2026MAMA颁奖典礼Day1",
+          "pic": "https://hongniuzyimage.com/cover/939409e8fdfd1e887408421a14fefd4b.jpg",
+          "picB64": "aHR0cHM6Ly9ob25nbml1enlpbWFnZS5jb20vY292ZXIvOTM5NDA5ZThmZGZkMWU4ODc0MDg0MjFhMTRmZWZkNGIuanBn",
+          "year": "2026",
+          "area": "韩国",
+          "type": "音乐,真人秀,日韩综艺",
+          "remarks": "第2期",
+          "tn": "日韩综艺",
+          "score": "",
+          "sources": [
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "200695",
+              "remarks": "第2期"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "200695",
+              "remarks": "第2期"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "198786",
+          "tid": "39",
+          "cat": "variety",
+          "title": "此生要去的的100个地方第二季",
+          "pic": "https://hongniuzyimage.com/cover/98d217932a1769e79c1bd3287502559d.jpg",
+          "picB64": "aHR0cHM6Ly9ob25nbml1enlpbWFnZS5jb20vY292ZXIvOThkMjE3OTMyYTE3NjllNzljMWJkMzI4NzUwMjU1OWQuanBn",
+          "year": "2026",
+          "area": "大陆",
+          "type": "旅行观光,真人秀,大陆综艺",
+          "remarks": "第4期",
+          "tn": "大陆综艺",
+          "score": "",
+          "sources": [
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "198786",
+              "remarks": "第4期"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "198786",
+              "remarks": "第4期"
+            },
+            {
+              "name": "金鹰资源",
+              "s": 16,
+              "id": "162842",
+              "remarks": "第4期"
+            }
+          ],
+          "sourceCount": 3
+        },
+        {
+          "id": "197352",
+          "tid": "40",
+          "cat": "variety",
+          "title": "大富翁世界旅行4",
+          "pic": "https://hongniuzyimage.com/cover/1cbe97db41045ccb803f1e503b605e78.jpg",
+          "picB64": "aHR0cHM6Ly9ob25nbml1enlpbWFnZS5jb20vY292ZXIvMWNiZTk3ZGI0MTA0NWNjYjgwM2YxZTUwM2I2MDVlNzguanBn",
+          "year": "2026",
+          "area": "韩国",
+          "type": "真人秀,日韩综艺",
+          "remarks": "第5期",
+          "tn": "日韩综艺",
+          "score": "",
+          "sources": [
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "197352",
+              "remarks": "第5期"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "197352",
+              "remarks": "第5期"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "76851",
+          "tid": "25",
+          "cat": "variety",
+          "title": "欢乐集结号",
+          "pic": "https://ok.zuidapic.com/upload/vod/20261122-1/7c0d4b66877c39873a3a952662ce8dd9.jpg",
+          "picB64": "aHR0cHM6Ly9vay56dWlkYXBpYy5jb20vdXBsb2FkL3ZvZC8yMDI2MTEyMi0xLzdjMGQ0YjY2ODc3YzM5ODczYTNhOTUyNjYyY2U4ZGQ5LmpwZw",
+          "year": "2009",
+          "area": "大陆",
+          "type": "",
+          "remarks": "更新202610028",
+          "tn": "大陆综艺",
+          "score": "",
+          "sources": [
+            {
+              "name": "最大资源",
+              "s": 15,
+              "id": "76851",
+              "remarks": "更新202610028"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "153592",
+          "tid": "40",
+          "cat": "variety",
+          "title": "惊人的星期六",
+          "pic": "https://hongniuzyimage.com/cover/4c09ea93161f1fc2ae18299f4756f8a2.jpg",
+          "picB64": "aHR0cHM6Ly9ob25nbml1enlpbWFnZS5jb20vY292ZXIvNGMwOWVhOTMxNjFmMWZjMmFlMTgyOTlmNDc1NmY4YTIuanBn",
+          "year": "2022",
+          "area": "韩国",
+          "type": "韩综,日韩综艺",
+          "remarks": "第261121期",
+          "tn": "日韩综艺",
+          "score": "",
+          "sources": [
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "153592",
+              "remarks": "第261121期"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "153592",
+              "remarks": "第261121期"
+            }
+          ],
+          "sourceCount": 2
+        },
+        {
+          "id": "32863",
+          "tid": "25",
+          "cat": "variety",
+          "title": "群英会2018",
+          "pic": "https://ok.zuidapic.com/upload/vod/20261122-1/1b8b1bbc53f9bce9775fb1d55080e72f.jpg",
+          "picB64": "aHR0cHM6Ly9vay56dWlkYXBpYy5jb20vdXBsb2FkL3ZvZC8yMDI2MTEyMi0xLzFiOGIxYmJjNTNmOWJjZTk3NzVmYjFkNTUwODBlNzJmLmpwZw",
+          "year": "2018",
+          "area": "大陆",
+          "type": "",
+          "remarks": "更新20261121",
+          "tn": "大陆综艺",
+          "score": "",
+          "sources": [
+            {
+              "name": "最大资源",
+              "s": 15,
+              "id": "32863",
+              "remarks": "更新20261121"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "76962",
+          "tid": "25",
+          "cat": "variety",
+          "title": "金牌调解",
+          "pic": "https://ok.zuidapic.com/upload/vod/20261122-1/26c60a88da8cbe114aad5adcc8ef0b48.jpg",
+          "picB64": "aHR0cHM6Ly9vay56dWlkYXBpYy5jb20vdXBsb2FkL3ZvZC8yMDI2MTEyMi0xLzI2YzYwYTg4ZGE4Y2JlMTE0YWFkNWFkY2M4ZWYwYjQ4LmpwZw",
+          "year": "2011",
+          "area": "大陆",
+          "type": "",
+          "remarks": "更新20261121",
+          "tn": "大陆综艺",
+          "score": "",
+          "sources": [
+            {
+              "name": "最大资源",
+              "s": 15,
+              "id": "76962",
+              "remarks": "更新20261121"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "76653",
+          "tid": "25",
+          "cat": "variety",
+          "title": "第三调解室",
+          "pic": "https://ok.zuidapic.com/upload/vod/20261122-1/cbcda46e5b420e218bc1206e5144a97f.jpg",
+          "picB64": "aHR0cHM6Ly9vay56dWlkYXBpYy5jb20vdXBsb2FkL3ZvZC8yMDI2MTEyMi0xL2NiY2RhNDZlNWI0MjBlMjE4YmMxMjA2ZTUxNDRhOTdmLmpwZw",
+          "year": "2011",
+          "area": "大陆",
+          "type": "",
+          "remarks": "更新202611019",
+          "tn": "大陆综艺",
+          "score": "",
+          "sources": [
+            {
+              "name": "最大资源",
+              "s": 15,
+              "id": "76653",
+              "remarks": "更新202611019"
+            }
+          ],
+          "sourceCount": 1
+        },
+        {
+          "id": "153596",
+          "tid": "40",
+          "cat": "variety",
+          "title": "闲着干嘛呢？",
+          "pic": "https://hongniuzyimage.com/cover/7bd68c5248f3487b5837947038e2f943.jpg",
+          "picB64": "aHR0cHM6Ly9ob25nbml1enlpbWFnZS5jb20vY292ZXIvN2JkNjhjNTI0OGYzNDg3YjU4Mzc5NDcwMzhlMmY5NDMuanBn",
+          "year": "2019",
+          "area": "韩国",
+          "type": "日韩综艺",
+          "remarks": "更新20261121",
+          "tn": "日韩综艺",
+          "score": "",
+          "sources": [
+            {
+              "name": "红牛资源",
+              "s": 11,
+              "id": "153596",
+              "remarks": "第261121期"
+            },
+            {
+              "name": "红牛3",
+              "s": 12,
+              "id": "153596",
+              "remarks": "第261121期"
+            },
+            {
+              "name": "最大资源",
+              "s": 15,
+              "id": "31645",
+              "remarks": "更新20261121"
+            }
+          ],
+          "sourceCount": 3
+        }
+      ]
+    }
+  ],
+  "hero": {
+    "id": "100086",
+    "tid": "6",
+    "cat": "movie",
+    "title": "天使与恶徒",
+    "pic": "https://pic.feifeixiang.com/upload/vod/20261027-1/0a092bacb917ca934590e93ed5a6f353.jpg",
+    "picB64": "aHR0cHM6Ly9waWMuZmVpZmVpeGlhbmcuY29tL3VwbG9hZC92b2QvMjAyNjEwMjctMS8wYTA5MmJhY2I5MTdjYTkzNDU5MGU5M2VkNWE2ZjM1My5qcGc",
+    "year": "2026",
+    "area": "美国",
+    "type": "动作,爱情,西部",
+    "remarks": "HD中字",
+    "tn": "动作片",
+    "score": "9",
+    "sources": [
+      {
+        "name": "非凡5",
+        "s": 1,
+        "id": "100086",
+        "remarks": "HD中字"
+      },
+      {
+        "name": "非凡资源",
+        "s": 4,
+        "id": "100086",
+        "remarks": "HD中字"
+      },
+      {
+        "name": "红牛资源",
+        "s": 11,
+        "id": "198179",
+        "remarks": "正片"
+      },
+      {
+        "name": "红牛3",
+        "s": 12,
+        "id": "198179",
+        "remarks": "正片"
+      },
+      {
+        "name": "金鹰资源",
+        "s": 16,
+        "id": "162234",
+        "remarks": "正片"
+      },
+      {
+        "name": "速播资源",
+        "s": 18,
+        "id": "162770",
+        "remarks": "正片"
+      },
+      {
+        "name": "豪华资源(旧)",
+        "s": 20,
+        "id": "182218",
+        "remarks": "正片"
+      }
+    ],
+    "sourceCount": 7,
+    "catName": "电影"
+  },
+  "continue": {
+    "id": "88625",
+    "tid": "10",
+    "cat": "movie",
+    "title": "替补悍警",
+    "pic": "https://tu.iqiyizyimg.com/upload/vod/20261122-1/45ef90a883aa0ed7ab9c5bcf9af88151.webp",
+    "picB64": "aHR0cHM6Ly90dS5pcWl5aXp5aW1nLmNvbS91cGxvYWQvdm9kLzIwMjYxMTIyLTEvNDVlZjkwYTg4M2FhMGVkN2FiOWM1YmNmOWFmODgxNTEud2VicA",
+    "year": "2025",
+    "area": "加拿大,美国",
+    "type": "动作,惊悚,犯罪",
+    "remarks": "正片",
+    "tn": "动作片",
+    "score": "",
+    "sources": [
+      {
+        "name": "爱奇艺资源",
+        "s": 9,
+        "id": "88625",
+        "remarks": "正片"
+      }
+    ],
+    "sourceCount": 1,
+    "progress": 0.62,
+    "position": "00:48:12",
+    "episode": "第 8 集"
+  },
+  "note": "界面演示数据来自 8903 预览 API；海报经 /img 代理；集数/进度为原型演示，不是真实观看记录。"
+}

@@ -27,3 +27,22 @@ Thumbs.db
 # AOCI agent host integration (machine-bound; do not commit)
 .codex/config.toml
 .codex/config.toml.backup.*
+
+# --- 测试现象：uiautomator 转储 / 截图 / 临时响应（可重生成，不入库；文件仍在磁盘，未删） ---
+/*.xml
+/*.png
+/ws_*.txt
+/tmp.json
+/curated.json
+/meta.json
+/movie.json
+/*.apk
+
+# --- 构建报告与截图存档：体积大、可重生成 ---
+/reports/
+
+# --- AOCI 本机绑定产物 ---
+/.aoci/
+/aoci.code.txt
+/aoci.meta.txt
+/aoci.txt

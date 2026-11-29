@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>影视仓 · 自动选源方案</title>
+<style>
+  :root{
+    --bg:#08090c;--panel:#111319;--card:#161922;--text:#f1eee7;--muted:#9b9da7;
+    --dim:#6d707b;--line:rgba(255,255,255,.09);--accent:#ff7040;--accent2:#ffb27a;
+    --green:#7fe0a3;--amber:#ffc66d;--blue:#8fb8ff;
+    --serif:"Noto Serif SC","Songti SC","Iowan Old Style",Georgia,serif;
+    --sans:"PingFang SC","Microsoft YaHei UI","Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans)}
+  body{
+    min-height:100vh;
+    background:
+      radial-gradient(80rem 44rem at 15% -8%,rgba(255,112,64,.13),transparent 55%),
+      radial-gradient(60rem 40rem at 100% 10%,rgba(143,184,255,.055),transparent 55%),
+      var(--bg);
+  }
+  a{color:inherit}
+  .wrap{width:min(1180px,calc(100% - 48px));margin:0 auto;padding:42px 0 64px}
+  header{display:grid;grid-template-columns:1fr 300px;gap:48px;align-items:end;padding-bottom:34px;border-bottom:1px solid var(--line)}
+  .eyebrow{font-size:10px;letter-spacing:.22em;color:var(--accent2);text-transform:uppercase}
+  h1{font-family:var(--serif);font-size:clamp(38px,5.4vw,72px);line-height:1.02;letter-spacing:-.035em;font-weight:600;margin:18px 0 16px;max-width:760px}
+  h1 em{font-style:normal;color:var(--accent)}
+  .lede{font-size:14px;line-height:1.85;color:#b8b7b5;max-width:680px;margin:0}
+  .lede b{color:#f5e8dd;font-weight:600}
+  .head-note{border-left:1px solid var(--line);padding-left:22px;font-size:11px;line-height:1.8;color:var(--dim)}
+  .head-note strong{display:block;color:#e6e0d7;font-size:12px;margin-bottom:8px;font-weight:500}
+  .head-note code{display:inline-block;margin-top:8px;padding:6px 8px;border:1px solid rgba(255,112,64,.22);background:rgba(255,112,64,.07);color:var(--accent2);border-radius:6px;font-size:10px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:26px 0 0}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 16px 14px}
+  .stat b{display:block;font-family:var(--serif);font-size:30px;line-height:1;color:#f5f0e8}
+  .stat span{display:block;margin-top:7px;font-size:10px;color:var(--dim);letter-spacing:.04em}
+  .stat.hot b{color:var(--accent)}
+  .stat.good b{color:var(--green)}
+  main{padding-top:30px}
+  .section{margin-top:48px}
+  .section-head{display:flex;align-items:baseline;justify-content:space-between;gap:20px;margin-bottom:16px}
+  .section-head h2{font-family:var(--serif);font-size:24px;font-weight:600;margin:0;letter-spacing:-.02em}
+  .section-head span{font-size:10px;color:var(--dim);letter-spacing:.08em;text-transform:uppercase}
+  .flow{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+  .step{position:relative;background:linear-gradient(180deg,var(--card),#10121a);border:1px solid var(--line);border-radius:14px;padding:18px 13px 16px;min-height:148px}
+  .step:not(:last-child)::after{content:"→";position:absolute;right:-8px;top:50%;transform:translateY(-50%);color:#535762;font-size:14px;z-index:2}
+  .step .no{font-family:var(--serif);font-size:23px;color:var(--accent);line-height:1;margin-bottom:14px}
+  .step h3{font-size:12px;line-height:1.4;margin:0 0 7px;font-weight:600}
+  .step p{font-size:10px;line-height:1.65;color:var(--muted);margin:0}
+  .step .tag{display:inline-block;margin-top:10px;padding:3px 6px;border-radius:4px;background:rgba(255,255,255,.05);font-size:8px;color:var(--dim);letter-spacing:.08em}
+  .step.first{border-color:rgba(255,112,64,.28);background:linear-gradient(180deg,rgba(255,112,64,.10),#121018)}
+  .step.first .no{color:var(--accent2)}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+  .panel h3{font-family:var(--serif);font-size:20px;margin:0 0 10px;font-weight:600}
+  .panel p{font-size:11.5px;line-height:1.8;color:#a9aab0;margin:0 0 14px}
+  .panel p:last-child{margin-bottom:0}
+  .panel .kicker{font-size:9px;letter-spacing:.16em;color:var(--dim);text-transform:uppercase;margin-bottom:12px}
+  .panel.warn{border-color:rgba(255,198,109,.18);background:linear-gradient(180deg,rgba(255,198,109,.055),var(--card))}
+  .panel.warn .kicker{color:var(--amber)}
+  .panel.good{border-color:rgba(127,224,163,.16);background:linear-gradient(180deg,rgba(127,224,163,.045),var(--card))}
+  .panel.good .kicker{color:var(--green)}
+  .checks{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+  .checks li{font-size:11px;line-height:1.65;color:#c0c0c2;padding-left:16px;position:relative}
+  .checks li::before{content:"✓";position:absolute;left:0;top:0;color:var(--green);font-size:10px}
+  .checks li.no::before{content:"×";color:#ff8b75}
+  .checks li b{color:#f0ece5;font-weight:600}
+  table{width:100%;border-collapse:collapse;font-size:11px;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  th{text-align:left;font-weight:500;color:var(--dim);background:rgba(255,255,255,.025);padding:11px 13px;border-bottom:1px solid var(--line);font-size:9px;letter-spacing:.08em;text-transform:uppercase}
+  td{padding:12px 13px;border-bottom:1px solid rgba(255,255,255,.055);color:#b9b9bd;line-height:1.65;vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  td b{color:#f0ece5;font-weight:600}
+  .pill{display:inline-block;padding:3px 6px;border-radius:4px;background:rgba(255,255,255,.055);font-size:9px;color:#c6c6ca}
+  .pill.orange{background:rgba(255,112,64,.12);color:#ffb59a}
+  .pill.green{background:rgba(127,224,163,.10);color:#a6e9be}
+  .timeline{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
+  .tick{padding:16px 15px 17px;border-right:1px solid var(--line);position:relative}
+  .tick:last-child{border-right:0}
+  .tick .time{font-family:var(--serif);font-size:22px;color:var(--accent2);line-height:1;margin-bottom:9px}
+  .tick h4{font-size:11px;margin:0 0 6px;font-weight:600;color:#eee9e2}
+  .tick p{font-size:10px;line-height:1.65;color:var(--muted);margin:0}
+  .two-col{display:grid;grid-template-columns:1.15fr .85fr;gap:14px}
+  .code-card{background:#0b0d12;border:1px solid var(--line);border-radius:14px;padding:18px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;line-height:1.8;color:#aeb0b8;overflow:auto}
+  .code-card .c{color:#6f737f}
+  .code-card .k{color:#ffb28a}
+  .code-card .s{color:#a7d7b8}
+  .bottom{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-top:38px;padding-top:20px;border-top:1px solid var(--line);font-size:10px;color:var(--dim);line-height:1.7}
+  .bottom a{text-decoration:none;border-bottom:1px solid rgba(255,112,64,.4);color:var(--accent2)}
+  .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;text-decoration:none;font-size:10px;color:#d0cdc6;background:rgba(255,255,255,.025)}
+  .btn.primary{border-color:rgba(255,112,64,.35);color:#ffd0bd;background:rgba(255,112,64,.09)}
+  .btn:hover{border-color:rgba(255,112,64,.5)}
+  .note{font-size:10px;color:var(--dim);line-height:1.75;margin-top:12px}
+  @media (max-width:900px){
+    .wrap{width:min(100% - 28px,680px);padding-top:28px}
+    header{grid-template-columns:1fr;gap:18px;padding-bottom:24px}
+    .head-note{border-left:0;border-top:1px solid var(--line);padding:16px 0 0}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .flow{grid-template-columns:repeat(3,1fr)}
+    .step:nth-child(3)::after{display:none}
+    .split,.two-col{grid-template-columns:1fr}
+    .timeline{grid-template-columns:repeat(2,1fr)}
+    .tick:nth-child(2){border-right:0}
+    .tick:nth-child(-n+2){border-bottom:1px solid var(--line)}
+    .section{margin-top:34px}
+    .bottom{align-items:flex-start;flex-direction:column}
+  }
+  @media (max-width:520px){
+    .flow{grid-template-columns:1fr 1fr}
+    .step:nth-child(2)::after{display:none}
+    .step:nth-child(4)::after{display:none}
+    .stats{grid-template-columns:repeat(2,1fr)}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow">影视仓 / AUTO SOURCE / 0.2</div>
+      <h1>让用户只点一次，<em>剩下的交给选源器。</em></h1>
+      <p class="lede">App 不应该把 22 个源摊在用户面前，也不应该把“网站名气”当成画质。正确做法是：<b>按片名解析候选线路 → 去重 → 快源起播 → 后台测速 → 失败/卡顿自动换源</b>。用户看到的只有“播放”，后台完成全部选择。</p>
+    </div>
+    <div class="head-note">
+      <strong>这份方案只处理可播放的 API 源</strong>
+      FMHY 的 196 个站点是“外部目录”，不是可统一解析的片库。它们需要代理、Cloudflare、短时效 token，播放级只验证到 Movy 一条链路，不能直接塞进 App 的自动选源池。
+      <code>22 API 源 / 10 列表可达 / 3 首段样本</code>
+    </div>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><b>22</b><span>登记的 API 源</span></div>
+    <div class="stat"><b>10</b><span>本次列表可达</span></div>
+    <div class="stat good"><b>3</b><span>首段样本可解码</span></div>
+    <div class="stat hot"><b>6</b><span>首屏快源（解释了为什么只看到 6 个）</span></div>
+  </div>
+
+  <main>
+    <section class="section">
+      <div class="section-head"><h2>一次点击，后台发生什么</h2><span>PLAY RESOLVER / 0.2</span></div>
+      <div class="flow">
+        <div class="step first"><div class="no">01</div><h3>用户点海报</h3><p>只传片名 / 年份 / 已有 alts，不展示 22 个源。</p><span class="tag">USER</span></div>
+        <div class="step"><div class="no">02</div><h3>并发解析</h3><p>对快源 + 该片的 alts 并行查详情，2.5s 预算，先回先用。</p><span class="tag">PARALLEL</span></div>
+        <div class="step"><div class="no">03</div><h3>线路去重</h3><p>按 URL / 内容哈希去重；过滤网页播放页、非 m3u8/mp4。</p><span class="tag">NORMALIZE</span></div>
+        <div class="step"><div class="no">04</div><h3>快源起播</h3><p>缓存里第一候选立即 prepare；不等待全部源测完。</p><span class="tag">FAST START</span></div>
+        <div class="step"><div class="no">05</div><h3>后台测速</h3><p>HEAD / 首个分片测真实码率与 TTFB；更优且未起播才切换。</p><span class="tag">PROBE</span></div>
+        <div class="step"><div class="no">06</div><h3>失败回退</h3><p>报错或缓冲超 6s 自动下一条；记住 24h 内最后可播线路。</p><span class="tag">FALLBACK</span></div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="split">
+        <div class="panel good">
+          <div class="kicker">PLAYABLE / 入片库</div>
+          <h3>只收“能统一解析”的 API 源</h3>
+          <ul class="checks">
+            <li><b>苹果CMS / JSON API</b>：list、detail、play 三段能跑通。</li>
+            <li><b>直链 HLS / MP4</b>：ExoPlayer 能直接打开，不需要网页播放器。</li>
+            <li><b>无登录、无验证码、无强制代理</b>：手机端可独立播放。</li>
+            <li><b>至少 2 次抽检通过</b>：单条片 404 不判死，避免误杀。</li>
+            <li><b>码率有下限</b>：1080p 优先，低于 0.8Mbps 标“低码率”并提示换源。</li>
+          </ul>
+        </div>
+        <div class="panel warn">
+          <div class="kicker">EXTERNAL / 只做发现</div>
+          <h3>FMHY 这批站，不并入自动播放</h3>
+          <ul class="checks">
+            <li class="no"><b>196 个抽样站</b>：直连 84、仅代理 52、代理也不可达 60。</li>
+            <li class="no"><b>32 个满分且可达</b>：但只验到 Movy 一家的播放链路，其余只是首页可达。</li>
+            <li class="no"><b>短时效 token / Referer / IP 绑定</b>：换到本机重放会 403。</li>
+            <li class="no"><b>SPA + Cloudflare + 广告</b>：原生 ExoPlayer 打不开，需要 WebView / 代理 / 反爬。</li>
+            <li><b>最多做成“发现”外链</b>：外部浏览器打开，不承诺一键起播。</li>
+          </ul>
+        </div>
+      </div>
+      <p class="note">这不是“这些站不好”，而是它们和 API 片库不是同一种东西：把一个外部站塞进 <code>sources.json</code>，只会让 App 多一个转圈和失败，不会多一个稳定片源。</p>
+    </section>
+
+    <section class="section" id="xj">
+      <div class="section-head"><h2>你要的 4K 不在 FMHY，在小鸡看看</h2><span>XJ / 11 LINES</span></div>
+      <p class="lede">小鸡看看里确实有 4K，而且不是“另一个站”，是它内部的 <b>11 条线路</b>。但 App 的 12 条订阅是 maccms API，XJ 是 <code>local:true</code> + <code>app:false</code> + <code>xj://</code> 的本机解链源，所以它天然不在 12 条里；8903 预览还缺 XJ 的账号/片库文件，列表请求也没走对，才会看起来“网页端也没有”。</p>
+      <div class="split">
+        <div class="panel good">
+          <div class="kicker">WHAT IS THERE / 现有线路</div>
+          <h3>真 4K 只有两条，而且都是限时 VIP 权益</h3>
+          <ul class="checks">
+            <li><b>CO4K</b>：3840×1608/1610、HEVC、2.4–7.1 Mbps；199 部（50%），但每天有 4K 专享额度，额度用完会 402/解析失败。</li>
+            <li><b>ZJ4K</b>：部分片 3840×2160，其余 720–1080p；133 部（33%），17/18 可播，适合当第二 4K。</li>
+            <li><b>VN4K</b>：3840×2160，但只有 2.1–2.3 Mbps，38 部（10%），是压缩很重的整段 MP4，不等于好画质。</li>
+            <li><b>TM</b>：最稳 1080p，288 部（72%），18/18 可播，但码率低，画质一般。</li>
+            <li class="warn"><b>限时 VIP</b>：每个新号 12 小时；当前账号 VIP 至 2026-11-23 06:52:37。VIP 到期后所有 XJ 线路都会 403；每日解析次数用完会 429；4K 地址本身只有 30–60 秒签名。它不是永久免费片库，额度一到 4K 就没了。</li>
+          </ul>
+        </div>
+        <div class="panel warn">
+          <div class="kicker">WHY APP DOESN'T SEE IT / 断点</div>
+          <h3>不是源不存在，是没接进 App 的播放链路</h3>
+          <ul class="checks">
+            <li class="no"><b>App 只认 http/HLS</b>：XJ 给的是 <code>xj://</code>，需要 PC 上的登录态现解，签名只有 10–60 秒。</li>
+            <li class="no"><b>订阅规则排除本机源</b>：<code>local:true</code> 不进 <code>sub.json</code>；所以 12 条里没有 4K。</li>
+            <li class="no"><b>8903 预览缺数据</b>：XJ 的账号/片库文件不在工作树，<code>/api/xjcms</code> 详情返回 0；8899 主服务才返回完整 11 条。</li>
+            <li><b>可用形态</b>：把它做成“家庭 4K 专线”，手机同 Wi-Fi 调 PC 解链；离开家自动回 1080p API。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="btn-row">
+        <a class="btn primary" href="http://localhost:8899/sources" target="_blank" rel="noreferrer">看 8899 的 11 条线路</a>
+        <a class="btn" href="http://192.168.5.2:8899/sources" target="_blank" rel="noreferrer">手机同 Wi-Fi 打开</a>
+      </div>
+      <p class="note">结论：<b>4K 要从 XJ 接，但它只是限时 VIP 加成，不是永久片库。</b> VIP/额度到期后 4K 一定没有；永久稳定 4K 只能靠 NAS/PT。先把 XJ 接成“家庭专线”，额度在就看 4K，额度不在就自动回 1080p API。</p>
+    </section>
+
+    <section class="section" id="ads">
+      <div class="section-head"><h2>广告、鸡蛋、99 买断：能做与不能做</h2><span>POLICY / RED LINE</span></div>
+      <div class="split">
+        <div class="panel good">
+          <div class="kicker">CAN DO / 官方路径</div>
+          <h3>手动看广告、领福利、官方买断</h3>
+          <ul class="checks">
+            <li><b>5 个鸡蛋 = 12 小时免广告</b>，本质是 VIP 顺延 12 小时。</li>
+            <li><b>1000 个鸡蛋 = 永久播放免广告</b>；只能靠官方激励广告和每日福利累计。</li>
+            <li><b>99 元买断</b>：如果是 App 内官方内购，走官方支付；先确认“永久”覆盖哪些线路、是否绑账号/设备。</li>
+          </ul>
+        </div>
+        <div class="panel warn">
+          <div class="kicker">WON'T DO / 不做</div>
+          <h3>不刷积分、不伪造广告完成、不绕付费墙</h3>
+          <ul class="checks">
+            <li class="no"><b>不改本地鸡蛋数</b>：余额在服务器，改客户端不会到账，还会触发风控。</li>
+            <li class="no"><b>不伪造广告回调</b>：这是绕过计费，违反服务条款，可能封号。</li>
+            <li class="no"><b>不找代刷/破解</b>：99 元买断比代刷风险低；第三方“永久”要防骗。</li>
+          </ul>
+        </div>
+      </div>
+      <p class="note">我们现在的 App 没有替你看广告，也没有刷鸡蛋：它只在你账号当前 VIP 有效时解析线路；VIP 过期就 403，自动回落 1080p。要把 4K 变成长期能力，只能官方买断或 NAS/PT。</p>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>“最好”不是网站名气，是这一条流的实测分</h2><span>SCORE / PER TITLE</span></div>
+      <table>
+        <thead><tr><th>维度</th><th>权重</th><th>怎么测</th><th>不通过时</th></tr></thead>
+        <tbody>
+          <tr><td><b>能起播</b></td><td><span class="pill orange">40%</span></td><td>首个分片 / init 段能否拉取并解码，至少 2 次抽检</td><td>直接排除，不参与排序</td></tr>
+          <tr><td><b>真实画质</b></td><td><span class="pill orange">25%</span></td><td>ffprobe 分辨率 + 实际码率；不信 master 的 BANDWIDTH 标签</td><td>&lt; 0.8Mbps 降级并提示</td></tr>
+          <tr><td><b>起播速度</b></td><td><span class="pill">15%</span></td><td>列表返回 + 首个分片 TTFB 的中位数</td><td>超 2.5s 降到备选</td></tr>
+          <tr><td><b>稳定性</b></td><td><span class="pill">10%</span></td><td>两次抽检通过率、历史缓冲/错误率</td><td>连续失败两次降级</td></tr>
+          <tr><td><b>完整度</b></td><td><span class="pill">10%</span></td><td>集数、字幕/语言、海报、详情字段</td><td>缺集/缺海报扣分</td></tr>
+          <tr><td><b>广告/弹窗</b></td><td><span class="pill">惩罚</span></td><td>外部站才有；API 源不适用</td><td>外部站不进入自动播放</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>为什么不“等测完再播”</h2><span>FAST START VS BEST</span></div>
+      <div class="timeline">
+        <div class="tick"><div class="time">0ms</div><h4>拿缓存第一候选</h4><p>有上次成功记录就直接 prepare；没有就用快源顺序。</p></div>
+        <div class="tick"><div class="time">≤1.2s</div><h4>首帧出现</h4><p>用户看到画面；后台仍在测另外 2–3 条线路。</p></div>
+        <div class="tick"><div class="time">1.2–3s</div><h4>更优只在未起播时切换</h4><p>已经播起来就不打断；避免“看两秒又跳源”。</p></div>
+        <div class="tick"><div class="time">&gt;6s</div><h4>卡顿自动回退</h4><p>错误或长时间缓冲才换下一条，用户不需要手动点“换源”。</p></div>
+      </div>
+      <p class="note">“延迟最低”和“画质最好”经常互斥。默认策略应是：<b>先保证 1.2s 内起播，画质不低于 720p / 1.2Mbps</b>；只有低码率时才提示，不自动播放 0.18Mbps 的假 1080P。</p>
+    </section>
+
+    <section class="section">
+      <div class="two-col">
+        <div class="panel">
+          <div class="kicker">DATA MODEL / 只保留四份</div>
+          <h3>把“源 / 体检 / 解析 / 订阅”拆开</h3>
+          <div class="code-card">
+<span class="c">// 1. 可播放源（唯一机器源）</span>
+<span class="k">sources.json</span> <span class="c">// key, name, api, app, tier</span>
+
+<span class="c">// 2. 体检结果（不覆盖源身份）</span>
+<span class="k">source-health.json</span> <span class="c">// pass, ttfb, kbps, h, last_error</span>
+
+<span class="c">// 3. 单片解析缓存（短 TTL）</span>
+<span class="k">resolved/&lt;title-hash&gt;.json</span> <span class="c">// lines[], recommended, expires_at</span>
+
+<span class="c">// 4. App 订阅（只下发可播放源 + 排名）</span>
+<span class="k">sub.json</span> <span class="c">// sources[], rank, updatedAt</span>
+          </div>
+          <div class="btn-row">
+            <a class="btn primary" href="./">看 App 0.2 原型</a>
+            <a class="btn" href="http://localhost:8905/source-audit.html" target="_blank" rel="noreferrer">看源体检账本</a>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="kicker">APP CHANGES / 三处</div>
+          <h3>App 端真正要改的地方</h3>
+          <ul class="checks">
+            <li><b>Repo.detail</b>：不再“找到第一条详情就返回”，改为收集 alts 的线路并去重。</li>
+            <li><b>Resolver</b>：新增线路评分与缓存；快源先起播，后台测 2–3 条。</li>
+            <li><b>Player</b>：错误自动换下一条已经有了；再加“缓冲超 6s 自动换源”。</li>
+            <li><b>UI</b>：默认只显示“自动选源 · 1080P”，手动换源收进二级弹层。</li>
+          </ul>
+          <p class="note">Web 端已经有 <code>decorateLines</code> / <code>probeQuality</code>，App 现在没用上；先对齐这套逻辑，不要另起一套。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head"><h2>结论</h2><span>DECISION</span></div>
+      <div class="split">
+        <div class="panel good">
+          <div class="kicker">现在做</div>
+          <h3>先把 XJ 家庭 4K 接进来，再让 Resolver 自动选</h3>
+          <p>同 Wi-Fi 时优先 XJ 的 CO4K / ZJ4K / TM；离开家自动回 API 1080p。App 只展示聚合后的片库，点播放由 Resolver 选线路、测速、起播、回退。XJ 的 VIP/额度到期时只关闭 4K 加成，不能影响 12 条 API 的 1080p。</p>
+        </div>
+        <div class="panel warn">
+          <div class="kicker">现在不做</div>
+          <h3>不要把 FMHY 当片源池</h3>
+          <p>外部站最多进“发现”外链；不登录、不装 exe、不用真实邮箱。真正稳定的高清路线是 NAS/PT 或 Stremio + debrid，不是把 32 个网页塞进 App。</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="bottom">
+      <div>影视仓 · 自动选源方案 · 依据 22 条 API 源抽检与 FMHY 196 站报告<br>单次样本不代表全站 SLA；先做两轮抽检，再降级源。</div>
+      <div><a href="./">返回 App 原型</a> · <a href="http://localhost:8905/source-audit.html" target="_blank" rel="noreferrer">源体检账本 ↗</a></div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
