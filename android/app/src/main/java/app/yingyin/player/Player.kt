@@ -383,18 +383,6 @@ fun PlayerScreen(
                         val target = exo.currentPosition + 10_000L
                         exo.seekTo(if (max > 0L) target.coerceAtMost(max) else target)
                     }
-                    if (playingEp + 1 < maxEp) {
-                        Text(
-                            "下一集",
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color.White.copy(alpha = 0.16f))
-                                .clickable { nextEpisode() }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
                 }
             }
 
@@ -436,19 +424,6 @@ fun PlayerScreen(
                     Text(" / ", color = Color.White.copy(alpha = 0.35f), fontSize = 10.sp)
                     Text(clock(duration), color = Color.White.copy(alpha = 0.48f), fontSize = 10.sp)
                     Spacer(Modifier.weight(1f))
-                    if (playingEp + 1 < maxEp) {
-                        Text(
-                            "下一集",
-                            color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 10.sp,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Accent.copy(alpha = 0.18f))
-                                .clickable { nextEpisode() }
-                                .padding(horizontal = 9.dp, vertical = 5.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
                     if (audioTrackCount > 1) {
                         Text(
                             if (audioTrackSel >= 0) "音轨 ${audioTrackSel + 1}" else "音轨",

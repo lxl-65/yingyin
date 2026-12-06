@@ -61,6 +61,16 @@ object Library {
         persist()
     }
 
+    fun removeFavorite(item: Item) {
+        favorites = favorites.filterNot { norm(it.name) == norm(item.name) }
+        persist()
+    }
+
+    fun removeHistory(entry: WatchEntry) {
+        history = history.filterNot { norm(it.item.name) == norm(entry.item.name) }
+        persist()
+    }
+
     fun record(item: Item, lineName: String, epIdx: Int, epName: String) {
         val old = history.firstOrNull { norm(it.item.name) == norm(item.name) }
         // 从“最近观看”回到同一集时，record 不能把已有进度清零；

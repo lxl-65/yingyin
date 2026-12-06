@@ -347,6 +347,9 @@ object Repo {
         private set
     var serverSourceCount by androidx.compose.runtime.mutableStateOf(0)
         private set
+
+    /** 界面上统一用这个数：连上 PC 时以服务端 22 源为准，离线才显示手机内置 21 源。 */
+    fun sourceCount(): Int = if (serverSourceCount > 0) serverSourceCount else sources.size
     var serverFeed by androidx.compose.runtime.mutableStateOf<List<Item>>(emptyList())
         private set
     var serverHomeReady by androidx.compose.runtime.mutableStateOf(false)
@@ -359,6 +362,7 @@ object Repo {
         private set
     private var homeCache: List<Item> = emptyList()
     private var homeCacheAt: Long = 0L
+    private var homeCuratedCache: Boolean = false
     private val categoryCache = mutableMapOf<String, CategorySnapshot>()
     private val detailCache = mutableMapOf<String, Pair<Long, Detail>>()
     private var cacheCtx: Context? = null
@@ -379,6 +383,7 @@ object Repo {
         val sp = ctx.getSharedPreferences("yingyin", Context.MODE_PRIVATE)
         val raw = sp.getString("home", null) ?: return
         homeCacheAt = sp.getLong("homeAt", 0L)
+        homeCuratedCache = sp.getBoolean("homeCurated", false)
         homeCache = try {
             val arr = org.json.JSONArray(raw)
             (0 until arr.length()).mapNotNull { i ->
@@ -445,7 +450,7 @@ object Repo {
         detailCache["${item.sid}:${item.id}:${item.name}"] = System.currentTimeMillis() to detail
     }
 
-    private fun saveCache(ctx: Context, items: List<Item>) {
+    private fun saveCache(ctx: Context, items: List<Item>, curated: Boolean = false) {
         try {
             val arr = org.json.JSONArray()
             items.forEach { it ->
@@ -464,7 +469,8 @@ object Repo {
                 })
             }
             ctx.getSharedPreferences("yingyin", Context.MODE_PRIVATE).edit()
-                .putString("home", arr.toString()).putLong("homeAt", homeCacheAt).apply()
+                .putString("home", arr.toString()).putLong("homeAt", homeCacheAt)
+                .putBoolean("homeCurated", curated).apply()
         } catch (e: Exception) { }
     }
 
@@ -708,7 +714,11 @@ object Repo {
         // 先把分组的正文上屏，再补“最新上线”；后者要汇总全部源，不能挡住首屏。
         val all = groupLanguageVariants(groups.flatMap { it.items })
             .filter { Library.showPrivate || !isPrivateItem(it) }
-        if (all.isNotEmpty()) homeItems = all
+        if (all.isNotEmpty()) {
+            homeItems = all
+            // 把今日冷门落盘：下次 PC 不在线时，首页仍显示上次的冷门片单，而不是“最新流”里的足球/短剧。
+            cacheCtx?.let { saveCache(it, all, curated = true) }
+        }
         serverFeed = ServerApi.list("home", 1)?.items.orEmpty()
         if (serverFeed.isNotEmpty()) {
             val feed = groupLanguageVariants(serverFeed)
@@ -716,6 +726,40 @@ object Repo {
             if (feed.isNotEmpty()) homeItems = merge(all + feed)
         }
         true
+    }
+
+    /** 离线兜底：手机片库没有服务端片单时，也按日期从本地首页缓存里随机挑几部，
+     *  只挑片名/类型不明显的条目，避免首页又变成“最新上线”列表。 */
+    fun localHomeGroups(): List<ServerGroup> {
+        if (homeItems.isEmpty()) return emptyList()
+        // 上次连上 PC 时缓存下来的冷门片单：离线优先原样显示，别回退到“最新流”。
+        if (homeCuratedCache) return listOf(ServerGroup("all", "上次的冷门", homeItems.take(20)))
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val bad = listOf("解说", "预告", "花絮", "特辑", "幕后", "短剧", "合集", "片段", "抢先")
+        val cats = listOf(
+            "movie" to "电影", "series" to "电视剧", "anime" to "动漫", "doc" to "纪录片"
+        )
+        return cats.mapNotNull { (cat, name) ->
+            val pool = homeItems
+                .filter { categoryKeyOf(it) == cat }
+                .filter { it.name.length >= 2 && bad.none { w -> it.name.contains(w) } }
+                .filter { it.score >= 7.0 }
+                // 首页缓存是很杂的“最新”流：只认明确类型，别把足球/篮球/情感短剧当成电影
+                .filter {
+                    val raw = "${it.type} ${it.remarks}"
+                    when (cat) {
+                        "movie" -> listOf("电影", "剧情片", "喜剧片", "动作片", "爱情片", "科幻片", "悬疑片", "犯罪片", "战争片", "恐怖片", "动画电影").any { w -> raw.contains(w) }
+                        "series" -> listOf("剧", "电视剧", "连续剧", "美剧", "韩剧", "日剧", "港剧", "台剧").any { w -> raw.contains(w) }
+                        "anime" -> listOf("动漫", "动画", "番剧", "国漫", "日漫").any { w -> raw.contains(w) }
+                        else -> raw.contains("纪录") || raw.contains("记录")
+                    }
+                }
+                .filter { it.year.toIntOrNull()?.let { y -> y in 1950..2023 } == true }
+                .distinctBy { it.name }
+                .sortedBy { (day + "|" + cat + "|" + it.name).hashCode() }
+                .take(5)
+            if (pool.isEmpty()) null else ServerGroup(cat, name, pool)
+        }
     }
 
     suspend fun home(t: String = "", force: Boolean = false): List<Item> = coroutineScope {
@@ -838,6 +882,16 @@ object Repo {
         if (q.isBlank()) return emptyList()
         val key = norm(q)
         cachedSearch(key)?.let { return it }
+
+        // 电脑在线时优先用 PC 的 /api/search：搜的是 22 个源，结果和网页端一致，
+        // 也顺带把顶栏“一次搜 N 个源”校准到服务端数量；连不上再退回手机 21 源。
+        if (ServerApi.probe()) {
+            ServerApi.sourceCount().takeIf { it > 0 }?.let { serverSourceCount = it }
+            ServerApi.search(q)?.takeIf { it.isNotEmpty() }?.let {
+                putSearchCache(key, it)
+                return it
+            }
+        }
 
         val snapshot = sources.sortedWith(
             compareBy { if (it.ms <= 0) Int.MAX_VALUE else it.ms }

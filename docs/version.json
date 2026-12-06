@@ -1,7 +1,7 @@
 {
-  "versionCode": 14,
-  "versionName": "0.3.9",
-  "updated": "2026-11-29",
-  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.9/yingyin-0.3.9.apk",
-  "notes": "局域网密码：电脑端和 App 双端生效，手机输入一次后记住；首页数字改成「8 可播 · 6 后端 · 12 未测 · 1 明确失败 · 时间 · 部分数据」，不再把未测算成失败。"
+  "versionCode": 22,
+  "versionName": "0.3.17",
+  "updated": "2026-12-06",
+  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.17/yingyin-0.3.17.apk",
+  "notes": "首页新增「今日冷门」：电影/电视剧/动漫/纪录片每天各推 5 部，冷门老片优先；PC 在线用最新片单，离线显示上次片单，点开仍走本地线路聚合。另含线路入口/选集/搜索/地区归一等累积修复。"
 }

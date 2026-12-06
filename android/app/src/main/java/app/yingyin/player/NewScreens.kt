@@ -3,6 +3,7 @@ package app.yingyin.player
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -241,7 +242,8 @@ fun YingyinAppV2() {
                         autoPlay = true
                     ))
                 },
-                onHistory = { go(AppRouteV2.History) }
+                onHistory = { go(AppRouteV2.History) },
+                onOpenItem = { go(AppRouteV2.Detail(it)) }
             )
 
             AppRouteV2.Categories -> CategoriesScreenV2(
@@ -492,18 +494,30 @@ private fun CoverImage(
             )
         }
         val ctx = LocalContext.current
-        val request = remember(url) {
-            if (url.isNullOrBlank()) null else ImageRequest.Builder(ctx)
-                .data(url)
+        var rawFallback by remember(url) { mutableStateOf(false) }
+        // 先走 PC 的封面缓存；服务不在线/图片代理失败时再回退原图。
+        val proxyUrl = remember(url) { if (url.isNullOrBlank()) null else ServerApi.imageProxy(url) }
+        val dataUrl = if (!rawFallback) proxyUrl else url
+        val request = remember(dataUrl, rawFallback) {
+            if (dataUrl.isNullOrBlank()) null else ImageRequest.Builder(ctx)
+                .data(dataUrl)
                 .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36")
-                .addHeader("Referer", runCatching { val u = java.net.URL(url); "${u.protocol}://${u.host}/" }.getOrDefault(""))
+                .apply {
+                    if (dataUrl != url && ServerApi.password().isNotBlank()) {
+                        addHeader("X-Yingyin-Password", ServerApi.password())
+                    }
+                }
+                .addHeader("Referer", runCatching { val u = java.net.URL(url ?: ""); "${u.protocol}://${u.host}/" }.getOrDefault(""))
                 .build()
         }
         AsyncImage(
             model = request,
             contentDescription = name,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.matchParentSize()
+            modifier = Modifier.matchParentSize(),
+            onError = {
+                if (!rawFallback && url != null && proxyUrl != url) rawFallback = true
+            }
         )
     }
 }
@@ -724,9 +738,19 @@ fun HomeScreenV2(
     onSearch: () -> Unit,
     onMe: () -> Unit,
     onResume: (WatchEntry) -> Unit,
-    onHistory: () -> Unit
+    onHistory: () -> Unit,
+    onOpenItem: (Item) -> Unit
 ) {
     val latest = Library.visibleHistory.firstOrNull()
+    val picks = remember(Repo.serverGroups.size, Repo.homeItems.size) {
+        if (Repo.serverGroups.isNotEmpty()) Repo.serverGroups else Repo.localHomeGroups()
+    }
+
+    // 首页不再只有“继续观看”：先把 PC 的今日冷门拿下来；PC 不在线就用手机缓存随机挑。
+    LaunchedEffect(Unit) {
+        if (Repo.serverGroups.isEmpty()) Repo.loadServerHome()
+        if (Repo.homeItems.isEmpty()) Repo.home()
+    }
 
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding().padding(bottom = 110.dp),
@@ -734,12 +758,26 @@ fun HomeScreenV2(
     ) {
         item { TopBarV2(onSearch, onMe) }
 
-        // 首页只保留「继续观看」：不做最新上线，也不做本周精选/推荐。
         if (latest == null) {
             item { EmptyHomeV2(onSearch) }
         } else {
             item { SectionTitleV2("继续观看", onMore = onHistory) }
             item { ContinueCardV2(latest, onOpen = { onResume(latest) }) }
+        }
+
+        if (picks.isNotEmpty()) {
+            item { SectionTitleV2("今日冷门", count = picks.sumOf { it.items.size }, unit = "部") }
+            item {
+                Text(
+                    "每天从片库里随机换一批 · 不按排行榜，专挑容易错过的片",
+                    color = TextDim, fontSize = 10.sp,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+                )
+            }
+            picks.forEach { group ->
+                item { SectionTitleV2(group.name, count = group.items.size) }
+                item { PosterRowV2(group.items, onOpenItem) }
+            }
         }
 
         item {
@@ -913,7 +951,7 @@ fun SearchScreenV2(onOpen: (Item) -> Unit, onBack: () -> Unit) {
             Spacer(Modifier.height(24.dp))
             Text("找到想看的。", color = TextMain, fontFamily = Serif, fontSize = 33.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text("片名、演员、类型，一次搜 ${Repo.sources.size} 个源", color = TextSub, fontSize = 11.sp)
+            Text("片名、演员、类型，一次搜 ${Repo.sourceCount()} 个源", color = TextSub, fontSize = 11.sp)
             Spacer(Modifier.height(17.dp))
             Row(
                 Modifier
@@ -1014,7 +1052,7 @@ fun SearchScreenV2(onOpen: (Item) -> Unit, onBack: () -> Unit) {
                             CircularProgressIndicator(color = Accent, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(9.dp))
                             Text(
-                                if (results.isEmpty()) "正在搜 ${Repo.sources.size} 个源…"
+                                if (results.isEmpty()) "正在搜 ${Repo.sourceCount()} 个源…"
                                 else "已到 ${results.size} 条，仍在补后面的源…",
                                 color = TextSub,
                                 fontSize = 11.sp
@@ -1073,7 +1111,7 @@ private fun SearchResultRowV2(item: Item, onOpen: (Item) -> Unit) {
             Text(item.name, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
             Text(
-                listOf(item.year, item.type, item.area).filter { it.isNotBlank() }.joinToString(" · "),
+                listOf(item.year, item.type, areaLabelV2(item.area)).filter { it.isNotBlank() }.joinToString(" · "),
                 color = TextSub,
                 fontSize = 10.sp,
                 maxLines = 1,
@@ -1300,8 +1338,23 @@ fun CategoryScreenServerV2(
     var facets by remember(key) { mutableStateOf(ServerFacets()) }
     var loadSeq by remember(key) { mutableStateOf(0) }
     var endReached by remember(key) { mutableStateOf(false) }
+    var filtersOpen by remember(key) { mutableStateOf(false) }
+    var filterWasScrolled by remember(key) { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
+
+    // 上滑看片时筛选自动收起；回到顶部再展开。默认收起，避免一屏 2/3 全是筛选。
+    LaunchedEffect(key) {
+        snapshotFlow { gridState.firstVisibleItemIndex }.collect { idx ->
+            if (idx > 2) {
+                filterWasScrolled = true
+                filtersOpen = false
+            } else if (idx == 0 && filterWasScrolled) {
+                filtersOpen = true
+                filterWasScrolled = false
+            }
+        }
+    }
 
     fun sortLocal(list: List<Item>): List<Item> = when (sort) {
         "score" -> list.sortedByDescending { it.score }
@@ -1321,6 +1374,12 @@ fun CategoryScreenServerV2(
                 facets = hit.facets
                 alive = hit.alive
                 sources = hit.sources
+            }
+            // 冷启动没有分类缓存时，先用首页缓存里的同分类卡片垫上，
+            // 让页面立刻有内容；服务器的完整结果回来后再替换。
+            if (items.isEmpty()) {
+                val seed = Repo.homeItems.filter { key == "all" || categoryKeyOf(it) == key }
+                if (seed.isNotEmpty()) items = groupLanguageVariants(seed)
             }
         }
         if (append) loadingMore = true else loading = true
@@ -1390,7 +1449,7 @@ fun CategoryScreenServerV2(
             }
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().animateContentSize()) {
         Row(
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1411,31 +1470,47 @@ fun CategoryScreenServerV2(
             if (loading) CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
         }
         Spacer(Modifier.height(8.dp))
-        if (facets.genres.isNotEmpty() || facets.areas.isNotEmpty() || facets.years.isNotEmpty()) {
+        val activeFilter = listOf(
+            genre.takeIf { it.isNotBlank() }?.let { "类型 $it" },
+            area.takeIf { it.isNotBlank() }?.let { "地区 $it" },
+            year.takeIf { it.isNotBlank() },
+            when (sort) { "score" -> "评分↓"; "score_asc" -> "评分↑"; "hot" -> "最热"; else -> null }
+        ).filterNotNull()
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp)
+                .clickable { filtersOpen = !filtersOpen },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("筛选", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(9.dp))
+            Text(
+                if (activeFilter.isEmpty()) "类型 · 地区 · 年份 · 排序"
+                else activeFilter.joinToString(" / "),
+                color = if (activeFilter.isEmpty()) TextDim else TextSub,
+                fontSize = 9.sp,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            Text(if (filtersOpen) "收起" else "展开", color = TextDim, fontSize = 9.sp)
+        }
+        if (filtersOpen && (facets.genres.isNotEmpty() || facets.areas.isNotEmpty() || facets.years.isNotEmpty())) {
             // 采集站的 facets 偶尔只回前几个；悬疑/科幻/奇幻/儿童这些必须能点到，
             // 所以用内置全集兜底，再与服务器返回的并集。
             val genreOptions = (facets.genres + ALL_GENRES_V2).distinct()
             FilterRowV2("类型", genreOptions, genre) { genre = it; scope.launch { load(1, false) } }
             FilterRowV2("地区", facets.areas.take(10), area) { area = it; scope.launch { load(1, false) } }
             FilterRowV2("年份", facets.years.take(10), year) { year = it; scope.launch { load(1, false) } }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("排序", color = TextDim, fontSize = 9.sp, modifier = Modifier.width(34.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item {
-                    FilterChipV2("最新", sort == "new") { sort = "new"; scope.launch { load(1, false) } }
-                }
-                item {
-                    FilterChipV2("评分 ↓", sort == "score") { sort = "score"; scope.launch { load(1, false) } }
-                }
-                item {
-                    FilterChipV2("评分 ↑", sort == "score_asc") { sort = "score_asc"; scope.launch { load(1, false) } }
-                }
-                item {
-                    FilterChipV2("最热", sort == "hot") { sort = "hot"; scope.launch { load(1, false) } }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("排序", color = TextDim, fontSize = 9.sp, modifier = Modifier.width(34.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item { FilterChipV2("最新", sort == "new") { sort = "new"; scope.launch { load(1, false) } } }
+                    item { FilterChipV2("评分 ↓", sort == "score") { sort = "score"; scope.launch { load(1, false) } } }
+                    item { FilterChipV2("评分 ↑", sort == "score_asc") { sort = "score_asc"; scope.launch { load(1, false) } } }
+                    item { FilterChipV2("最热", sort == "hot") { sort = "hot"; scope.launch { load(1, false) } } }
                 }
             }
         }
@@ -1590,7 +1665,7 @@ fun DetailScreenV2(
     val score = shown.score
     val metaParts = buildList {
         shown.year.take(4).takeIf { it.length == 4 }?.let(::add)
-        shown.area.takeIf { it.isNotBlank() }?.let(::add)
+        shown.area.takeIf { it.isNotBlank() }?.let { add(areaLabelV2(it)) }
         shown.type.split(',', '，', '/').map { it.trim() }.filter { it.isNotBlank() }
             .distinct().take(3).forEach(::add)
         (detail?.lang ?: shown.lang).takeIf { it.isNotBlank() }?.let(::add)
@@ -1753,75 +1828,6 @@ fun DetailScreenV2(
                         Spacer(Modifier.height(13.dp))
                     }
 
-                    if (d.desc.isNotBlank()) {
-                        Column(
-                            Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Panel)
-                                .border(1.dp, Stroke.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-                                .padding(14.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("简介", color = TextMain, fontFamily = Serif, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.weight(1f))
-                                if (d.desc.length > 90) {
-                                    Text(
-                                        if (descOpen) "收起" else "展开",
-                                        color = AccentSoft,
-                                        fontSize = 10.sp,
-                                        modifier = Modifier.clickable { descOpen = !descOpen }
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(7.dp))
-                            Text(
-                                d.desc,
-                                color = TextSub,
-                                fontSize = 11.sp,
-                                lineHeight = 18.sp,
-                                maxLines = if (descOpen) Int.MAX_VALUE else 4,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                    }
-
-                    val infoRows = buildList {
-                        shown.year.take(4).takeIf { it.length == 4 }?.let { add("年份" to it) }
-                        shown.area.takeIf { it.isNotBlank() }?.let { add("地区" to it) }
-                        shown.type.takeIf { it.isNotBlank() }?.let { add("类型" to it) }
-                        (detail?.lang ?: shown.lang).takeIf { it.isNotBlank() }?.let { add("语言" to it) }
-                        detail?.director?.takeIf { it.isNotBlank() }?.let { add("导演" to it) }
-                        detail?.actors?.takeIf { it.isNotBlank() }?.let { add("主演" to it) }
-                    }
-                    if (infoRows.isNotEmpty()) {
-                        Column(
-                            Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Panel)
-                                .border(1.dp, Stroke.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 4.dp)
-                        ) {
-                            infoRows.forEachIndexed { i, (k, v) ->
-                                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-                                    Text(k, color = TextDim, fontSize = 10.sp, modifier = Modifier.width(44.dp))
-                                    Text(
-                                        v,
-                                        color = TextSub,
-                                        fontSize = 10.5.sp,
-                                        lineHeight = 16.sp,
-                                        maxLines = if (k == "主演") 3 else 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (i < infoRows.lastIndex) {
-                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Stroke.copy(alpha = 0.45f)))
-                                }
-                            }
-                        }
-                    }
-
                     if (dLines.isEmpty()) {
                         Spacer(Modifier.height(12.dp))
                         DetailLoadingCardV2(false, "这部暂时没有可用线路，换一部或稍后重试", onRetry = { reloadTick++ })
@@ -1834,6 +1840,15 @@ fun DetailScreenV2(
                             Spacer(Modifier.width(7.dp))
                             Text("${dLines.size} 条", color = TextDim, fontSize = 9.sp, modifier = Modifier.padding(bottom = 2.dp))
                         }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "当前：${lineLangV2(dLines[lineIdx]).ifBlank { "线路 ${lineIdx + 1}" }} · ${dLines[lineIdx].eps.size} 集",
+                            color = AccentSoft,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(6.dp))
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             items(dLines.size) { idx ->
                                 val l = dLines[idx]
@@ -1884,6 +1899,75 @@ fun DetailScreenV2(
                                 }
                             }
                         }
+
+                    if (d.desc.isNotBlank()) {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Panel)
+                                .border(1.dp, Stroke.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                                .padding(14.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("简介", color = TextMain, fontFamily = Serif, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.weight(1f))
+                                if (d.desc.length > 90) {
+                                    Text(
+                                        if (descOpen) "收起" else "展开",
+                                        color = AccentSoft,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.clickable { descOpen = !descOpen }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(7.dp))
+                            Text(
+                                d.desc,
+                                color = TextSub,
+                                fontSize = 11.sp,
+                                lineHeight = 18.sp,
+                                maxLines = if (descOpen) Int.MAX_VALUE else 4,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
+
+                    val infoRows = buildList {
+                        shown.year.take(4).takeIf { it.length == 4 }?.let { add("年份" to it) }
+                        shown.area.takeIf { it.isNotBlank() }?.let { add("地区" to areaLabelV2(it)) }
+                        shown.type.takeIf { it.isNotBlank() }?.let { add("类型" to it) }
+                        (detail?.lang ?: shown.lang).takeIf { it.isNotBlank() }?.let { add("语言" to it) }
+                        detail?.director?.takeIf { it.isNotBlank() }?.let { add("导演" to it) }
+                        detail?.actors?.takeIf { it.isNotBlank() }?.let { add("主演" to it) }
+                    }
+                    if (infoRows.isNotEmpty()) {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Panel)
+                                .border(1.dp, Stroke.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                        ) {
+                            infoRows.forEachIndexed { i, (k, v) ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
+                                    Text(k, color = TextDim, fontSize = 10.sp, modifier = Modifier.width(44.dp))
+                                    Text(
+                                        v,
+                                        color = TextSub,
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 16.sp,
+                                        maxLines = if (k == "主演") 3 else 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (i < infoRows.lastIndex) {
+                                    Box(Modifier.fillMaxWidth().height(1.dp).background(Stroke.copy(alpha = 0.45f)))
+                                }
+                            }
+                        }
+                    }
 
                         Row(
                             Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
@@ -2028,7 +2112,13 @@ private fun historySubV2(entry: WatchEntry): String {
     }.joinToString(" · ").ifBlank { "继续观看" }
 }
 
-/** 播放记录里存的是线路域名，列表里别把 jinyingm3u8 这种原始值直接给用户看。 */
+/** 采集站有的写「大陆」、有的写「中国大陆」，界面上统一成一个说法。 */
+private fun areaLabelV2(raw: String): String = raw.split(',', '，', '/')
+    .map { it.trim() }
+    .filter { it.isNotBlank() }
+    .joinToString(" / ") { if (it == "大陆") "中国大陆" else it }
+
+
 private fun prettyLineNameV2(raw: String): String {
     val hay = raw.lowercase()
     return when {
@@ -2342,7 +2432,7 @@ private fun HistoryScreenV2(
             item { MeEmptyV2("还没有观看记录", "点开一部片，播放记录会留在这里") }
         } else {
             items(history) { entry ->
-                WatchRowV2(entry.item, historySubV2(entry)) { onResume(entry) }
+                WatchRowV2(entry.item, historySubV2(entry), onDelete = { Library.removeHistory(entry) }) { onResume(entry) }
             }
         }
     }
@@ -2363,7 +2453,7 @@ private fun FavoritesScreenV2(
             item { MeEmptyV2("还没有收藏", "在详情页点右上角的心，就会留在这里") }
         } else {
             items(favorites) { item ->
-                WatchRowV2(item, item.type.ifBlank { "收藏" }) { onOpen(item) }
+                WatchRowV2(item, item.type.ifBlank { "收藏" }, onDelete = { Library.removeFavorite(item) }) { onOpen(item) }
             }
         }
     }
@@ -2520,7 +2610,8 @@ private fun MeEmptyV2(title: String, sub: String) {
 }
 
 @Composable
-private fun WatchRowV2(item: Item, sub: String, onClick: () -> Unit) {
+private fun WatchRowV2(item: Item, sub: String, onDelete: (() -> Unit)? = null, onClick: () -> Unit) {
+    var confirmDelete by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 20.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -2534,6 +2625,32 @@ private fun WatchRowV2(item: Item, sub: String, onClick: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             Text(sub, color = TextSub, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (onDelete != null) {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)).clickable { confirmDelete = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Outlined.Close, "删除", tint = TextDim, modifier = Modifier.size(17.dp))
+            }
+        }
         Icon(Icons.Outlined.ChevronRight, null, tint = TextDim, modifier = Modifier.size(17.dp))
+    }
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删除这一条？", color = TextMain, fontFamily = Serif, fontSize = 17.sp) },
+            text = { Text(item.name, color = TextSub, fontSize = 12.sp, maxLines = 2) },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                    Text("删除", color = Accent, fontSize = 13.sp)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text("取消", color = TextSub, fontSize = 13.sp)
+                }
+            },
+            containerColor = CardBg
+        )
     }
 }

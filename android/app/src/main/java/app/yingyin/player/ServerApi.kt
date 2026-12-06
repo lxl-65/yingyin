@@ -1,6 +1,7 @@
 package app.yingyin.player
 
 import android.content.Context
+import android.util.Base64
 import android.content.SharedPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,6 +58,17 @@ object ServerApi {
 
     fun password(): String = savedPw
 
+    /** 封面优先走 PC 的 /img 缓存：局域网命中磁盘图，比手机直连源站快得多。
+     *  源站直连失败时由调用方回退原 URL。 */
+    fun imageProxy(raw: String): String {
+        if (!raw.startsWith("http://") && !raw.startsWith("https://")) return raw
+        val b = Base64.encodeToString(
+            raw.toByteArray(Charsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        return "$SERVER_BASE/img?u=$b"
+    }
+
     fun hasPassword(): Boolean = savedPw.isNotBlank()
 
     /** 登录成功后把密码存进 App 私有 SharedPreferences，下次打开不用再输。 */
@@ -76,7 +88,12 @@ object ServerApi {
      */
     suspend fun probe(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        if (!force && now - probeAt < 5 * 60_000L) return@withContext probeOk
+        // 注意：失败不能缓存 5 分钟。以前冷启动 Wi-Fi 还没连上时 probe 一次失败，
+        // 之后 5 分钟内的分类/详情全部误走「手机直连 21 个源」的慢路径，
+        // 表现就是网页秒开、App 每次转 8 秒。失败只在本次放行，下一次立刻重试；
+        // 成功才缓存 5 分钟。
+        val ttl = if (probeOk) 5 * 60_000L else 0L
+        if (!force && now - probeAt < ttl) return@withContext probeOk
         probeOk = try {
             val req = Request.Builder()
                 .url("$SERVER_BASE/api/meta")
