@@ -1343,6 +1343,7 @@ fun CategoryScreenServerV2(
     var dSort by remember(key) { mutableStateOf("new") }
     var facets by remember(key) { mutableStateOf(ServerFacets()) }
     var loadSeq by remember(key) { mutableStateOf(0) }
+    var fillSeq by remember(key) { mutableStateOf(0) }
     var endReached by remember(key) { mutableStateOf(false) }
     var filtersOpen by remember(key) { mutableStateOf(false) }
     var filterWasScrolled by remember(key) { mutableStateOf(false) }
@@ -1421,9 +1422,11 @@ fun CategoryScreenServerV2(
                 Repo.saveCategory(cacheKey, baseItems, facets, alive, sources)
                 if (res.partial && !append) {
                     // 服务端先给了一屏，后台还在汇总；2.6 秒后静默补一次完整池子。
+                    // 如果用户已经应用了筛选，这次补池不能再把带筛选的结果覆盖回首页。
+                    val filterAt = fillSeq
                     scope.launch {
                         delay(2600)
-                        if (my == loadSeq) load(1, false)
+                        if (my == loadSeq && filterAt == fillSeq) load(1, false)
                     }
                 }
             } else {
@@ -1465,6 +1468,40 @@ fun CategoryScreenServerV2(
         }
     }
 
+    /**
+     * 筛选后本地底池往往只有头一屏，用户会误以为“只有这几部”。
+     * 先把本地能命中的几部立刻上屏，再按带筛选的页码一页页向服务端补；
+     * 服务端底池有缓存时这一步是毫秒级，没缓存时也是先来几部就多几部。
+     */
+    fun fillFiltered(token: Int) {
+        scope.launch {
+            var wait = 0
+            while ((loading || loadingMore) && wait < 20) {
+                delay(250)
+                wait++
+            }
+            loadingMore = true
+            try {
+                var p = 1
+                val cat = if (key == "all") "home" else key
+                while (token == fillSeq && p <= 6 && items.size < 80) {
+                    val res = ServerApi.list(cat, p, dGenre, dArea, dYear, dSort) ?: break
+                    if (token != fillSeq) break
+                    if (res.items.isEmpty()) break
+                    baseItems = groupLanguageVariants(baseItems + res.items)
+                    items = groupLanguageVariants(items + res.items)
+                    facets = Repo.facetsFor(baseItems)
+                    alive = maxOf(alive, res.alive)
+                    sources = maxOf(sources, res.sources)
+                    p++
+                    delay(80)
+                }
+            } finally {
+                loadingMore = false
+            }
+        }
+    }
+
     fun applyDraft() {
         genre = dGenre; area = dArea; year = dYear; sort = dSort
         filtersOpen = false
@@ -1472,6 +1509,7 @@ fun CategoryScreenServerV2(
             items = filtered(baseItems, dGenre, dArea, dYear, dSort)
             facets = Repo.facetsFor(baseItems)
             error = null
+            fillFiltered(++fillSeq)
         } else {
             scope.launch { load(1, false) }
         }
@@ -1511,7 +1549,7 @@ fun CategoryScreenServerV2(
                 Text(
                     if (loading) "正在汇总各源…"
                     else if (error != null) error!!
-                    else "${items.size} 部已加载 · ${alive}/${sources} 个源有回应",
+                    else "${items.size} 部已加载${if (loadingMore) " · 后台补充中…" else ""} · ${alive}/${sources} 个源有回应",
                     color = if (error != null) Color(0xFFFF8A7A) else TextDim,
                     fontSize = 9.sp,
                     maxLines = 2

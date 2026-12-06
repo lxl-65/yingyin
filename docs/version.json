@@ -1,7 +1,7 @@
 {
-  "versionCode": 23,
-  "versionName": "0.3.18",
+  "versionCode": 24,
+  "versionName": "0.3.19",
   "updated": "2026-12-06",
-  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.18/yingyin-0.3.18.apk",
-  "notes": "分类筛选改成先在底池里一次选完、点应用后本地一次刷新，不再每选一个条件等一轮；服务端先把已到手的源返回，冷启动从约 10 秒降到 2 秒级；搜索剔除 1.0 分切片和衍生短剧，正片优先。"
+  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.19/yingyin-0.3.19.apk",
+  "notes": "筛选结果不再只剩本地缓存几部：先用本地命中结果立刻上屏，再按当前筛选条件一页页向服务端补，边加载边追加；同条件实测从 4 部补到 29 部，标题显示后台补充状态。"
 }
