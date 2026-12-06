@@ -1,7 +1,7 @@
 {
-  "versionCode": 22,
-  "versionName": "0.3.17",
+  "versionCode": 23,
+  "versionName": "0.3.18",
   "updated": "2026-12-06",
-  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.17/yingyin-0.3.17.apk",
-  "notes": "首页新增「今日冷门」：电影/电视剧/动漫/纪录片每天各推 5 部，冷门老片优先；PC 在线用最新片单，离线显示上次片单，点开仍走本地线路聚合。另含线路入口/选集/搜索/地区归一等累积修复。"
+  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.18/yingyin-0.3.18.apk",
+  "notes": "分类筛选改成先在底池里一次选完、点应用后本地一次刷新，不再每选一个条件等一轮；服务端先把已到手的源返回，冷启动从约 10 秒降到 2 秒级；搜索剔除 1.0 分切片和衍生短剧，正片优先。"
 }

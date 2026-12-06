@@ -67,7 +67,9 @@ data class Item(
     val entries: List<EntryRef> = emptyList(),
     val lang: String = "",
     /** 合并语种版本时记录 sid:id -> 语种，详情页给线路加“粤语/国语”前缀。 */
-    val altLangs: Map<String, String> = emptyMap()
+    val altLangs: Map<String, String> = emptyMap(),
+    /** 完整类型串（vod_class / server type）；type 往往只是分类名，筛选要用这个。 */
+    val tags: String = ""
 )
 
 data class Episode(val name: String, val url: String)
@@ -217,7 +219,8 @@ object Cms {
                     remarks = j.optString("vod_remarks"),
                     type = j.optString("type_name"),
                     area = j.optString("vod_area"),
-                    score = j.optString("vod_score").toDoubleOrNull() ?: 0.0
+                    score = j.optString("vod_score").toDoubleOrNull() ?: 0.0,
+                    tags = j.optString("vod_class")
                 )
             }
         } catch (e: Exception) {
@@ -241,7 +244,8 @@ object Cms {
                 type = j.optString("type_name"),
                 area = j.optString("vod_area"),
                 score = j.optString("vod_score").toDoubleOrNull() ?: 0.0,
-                lang = j.optString("vod_lang")
+                lang = j.optString("vod_lang"),
+                tags = j.optString("vod_class")
             )
             val froms = j.optString("vod_play_from").split("\$\$\$")
             val urls = j.optString("vod_play_url").split("\$\$\$")
@@ -888,8 +892,9 @@ object Repo {
         if (ServerApi.probe()) {
             ServerApi.sourceCount().takeIf { it > 0 }?.let { serverSourceCount = it }
             ServerApi.search(q)?.takeIf { it.isNotEmpty() }?.let {
-                putSearchCache(key, it)
-                return it
+                val clean = filterSearchRelevant(it, q)
+                putSearchCache(key, clean)
+                return clean
             }
         }
 
@@ -908,7 +913,7 @@ object Repo {
                     val page = Cms.parseList(raw, s.key)
                     if (page.isNotEmpty()) {
                         acc.addAll(page)
-                        val partial = merge(acc.toList())
+                        val partial = filterSearchRelevant(merge(acc.toList()), q)
                         try {
                             withContext(Dispatchers.Main) { onPartial(partial) }
                         } catch (_: Throwable) {
@@ -918,7 +923,7 @@ object Repo {
                 }
             }
             jobs.awaitAll()
-            merge(acc.toList())
+            filterSearchRelevant(merge(acc.toList()), q)
         }
         putSearchCache(key, found)
         return found
@@ -933,7 +938,8 @@ object Repo {
         page: Int = 1,
         genre: String = "",
         area: String = "",
-        year: String = ""
+        year: String = "",
+        onPartial: ((ServerPage) -> Unit)? = null
     ): ServerPage = supervisorScope {
         val includePrivate = Library.showPrivate
         if (key == "home" || key == "all") {
@@ -952,34 +958,62 @@ object Repo {
         val active = sources.filter { it.subtypes(key).isNotEmpty() || it.cats.containsKey(key) }.ifEmpty { sources }
         val acc = java.util.Collections.synchronizedList(mutableListOf<Item>())
         val aliveSet = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        val callback = onPartial
         val jobs = active.flatMap { s ->
             val ids = s.subtypes(key).ifEmpty { listOfNotNull(s.cats[key]).filter { it.isNotBlank() } }
-            val rotated = if (ids.isEmpty()) listOf("") else {
-                val off = ((page - 1) * 3) % ids.size
-                (ids.drop(off) + ids.take(off)).take(3)
-            }
-            rotated.map { t ->
+            // 首屏每个源只取一个子分类：连续点筛选不会再把 3 倍请求重打一遍。
+            val t = if (ids.isEmpty()) "" else ids[(page - 1) % ids.size]
+            listOf(
                 async(Dispatchers.IO) {
-                    val raw = withTimeoutOrNull(6_000) {
+                    val raw = withTimeoutOrNull(4_000) {
                         fetch(pageHttp, Cms.url(s.api, t = t, pg = page))
                     }
                     val list = Cms.parseList(raw, s.key)
                     if (list.isNotEmpty()) {
                         aliveSet.add(s.key)
                         acc.addAll(list)
+                        if (callback != null) {
+                            val safe = acc.toList().filter { includePrivate || !isPrivateItem(it) }
+                            val base = merge(safe)
+                            try {
+                                withContext(Dispatchers.Main) {
+                                    callback.invoke(ServerPage(filterFacets(base, genre, area, year), aliveSet.size, sources.size, page, facetsFor(base)))
+                                }
+                            } catch (_: Throwable) {
+                                // 页面退出后忽略
+                            }
+                        }
                     }
                 }
-            }
+            )
         }
         jobs.awaitAll()
         val safe = acc.toList().filter { includePrivate || !isPrivateItem(it) }
-        val merged = filterFacets(merge(safe), genre, area, year)
-        ServerPage(merged, aliveSet.size, sources.size, page, facetsFor(merged))
+        val base = merge(safe)
+        ServerPage(filterFacets(base, genre, area, year), aliveSet.size, sources.size, page, facetsFor(base))
+    }
+
+    /** 搜索相关性：正片优先，1.0 分切片/解说/衍生短剧不进列表。 */
+    private fun filterSearchRelevant(items: List<Item>, wd: String): List<Item> {
+        val q = norm(wd)
+        val junk = Regex("解说|预告|花絮|幕后|特辑|抢先|速看|片段|短剧|微短剧|合集|reaction|cut", RegexOption.IGNORE_CASE)
+        val derivative = Regex("^(之|外传|番外|衍生|短剧|微短剧|合集|解说)")
+        val hasGood = items.any { it.score >= 4.0 && it.score < 10.0 }
+        return items.filter { it ->
+            if (it.score > 0.0 && it.score < 4.0 && hasGood) return@filter false
+            if (junk.containsMatchIn(it.name) && !junk.containsMatchIn(wd)) return@filter false
+            val t = norm(it.name)
+            if (q.isNotBlank() && t.startsWith(q) && t != q) {
+                val tail = t.removePrefix(q)
+                if (derivative.containsMatchIn(tail) && !derivative.containsMatchIn(q)) return@filter false
+            }
+            true
+        }
     }
 
     private fun filterFacets(items: List<Item>, genre: String, area: String, year: String): List<Item> {
         return items.filter { item ->
-            (genre.isBlank() || item.type.contains(genre, ignoreCase = true)) &&
+            (genre.isBlank() || item.tags.contains(genre, ignoreCase = true) || item.type.contains(genre, ignoreCase = true)) &&
                 (area.isBlank() || item.area.contains(area, ignoreCase = true)) &&
                 (year.isBlank() || item.year.startsWith(year))
         }

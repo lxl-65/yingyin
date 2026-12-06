@@ -28,7 +28,8 @@ data class ServerPage(
     val alive: Int,
     val sources: Int,
     val page: Int,
-    val facets: ServerFacets = ServerFacets()
+    val facets: ServerFacets = ServerFacets(),
+    val partial: Boolean = false
 )
 
 object ServerApi {
@@ -179,7 +180,8 @@ object ServerApi {
             score = o.optString("score").toDoubleOrNull() ?: 0.0,
             srcs = refs.size.coerceAtLeast(1),
             entries = refs,
-            lang = o.optString("lang")
+            lang = o.optString("lang"),
+            tags = o.optString("type")
         )
     }
 
@@ -264,7 +266,8 @@ object ServerApi {
                 alive = o.optInt("alive"),
                 sources = o.optInt("total"),
                 page = page,
-                facets = ServerFacets(facet("genres"), facet("areas"), facet("years"))
+                facets = ServerFacets(facet("genres"), facet("areas"), facet("years")),
+                partial = o.optBoolean("partial")
             )
         } catch (_: Exception) {
             null

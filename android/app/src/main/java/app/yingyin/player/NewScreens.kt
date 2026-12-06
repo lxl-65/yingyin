@@ -76,6 +76,7 @@ import androidx.compose.ui.geometry.Offset
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.net.URLEncoder
 import java.util.Locale
@@ -1325,6 +1326,7 @@ fun CategoryScreenServerV2(
     onBack: () -> Unit
 ) {
     var items by remember(key) { mutableStateOf<List<Item>>(emptyList()) }
+    var baseItems by remember(key) { mutableStateOf<List<Item>>(emptyList()) }
     var page by remember(key) { mutableStateOf(1) }
     var alive by remember(key) { mutableStateOf(0) }
     var sources by remember(key) { mutableStateOf(0) }
@@ -1335,6 +1337,10 @@ fun CategoryScreenServerV2(
     var area by remember(key) { mutableStateOf("") }
     var year by remember(key) { mutableStateOf("") }
     var sort by remember(key) { mutableStateOf("new") }
+    var dGenre by remember(key) { mutableStateOf("") }
+    var dArea by remember(key) { mutableStateOf("") }
+    var dYear by remember(key) { mutableStateOf("") }
+    var dSort by remember(key) { mutableStateOf("new") }
     var facets by remember(key) { mutableStateOf(ServerFacets()) }
     var loadSeq by remember(key) { mutableStateOf(0) }
     var endReached by remember(key) { mutableStateOf(false) }
@@ -1356,30 +1362,44 @@ fun CategoryScreenServerV2(
         }
     }
 
-    fun sortLocal(list: List<Item>): List<Item> = when (sort) {
+    fun sortList(list: List<Item>, s: String): List<Item> = when (s) {
         "score" -> list.sortedByDescending { it.score }
         "score_asc" -> list.sortedBy { it.score }
         "hot" -> list.sortedByDescending { it.srcs }
         else -> list
     }
 
+    fun filtered(base: List<Item>, g: String, a: String, y: String, s: String): List<Item> =
+        sortList(
+            groupLanguageVariants(base.filter { item ->
+                (g.isBlank() || item.tags.contains(g, ignoreCase = true) || item.type.contains(g, ignoreCase = true)) &&
+                    (a.isBlank() || item.area.contains(a, ignoreCase = true)) &&
+                    (y.isBlank() || item.year.startsWith(y))
+            }),
+            s
+        )
+
     suspend fun load(p: Int, append: Boolean) {
         if (append && (loadingMore || loading)) return
         val my = ++loadSeq
-        val cacheKey = Repo.categoryCacheKey(key, genre, area, year, sort)
+        // 底池缓存：不带筛选。筛选只在这份底池上内存过滤，绝不为每个 chip 再打一遍源站。
+        val cacheKey = Repo.categoryCacheKey(key, "", "", "", "new")
         if (!append) {
-            // 先出 5 分钟内的旧页，网络请求在后台继续；用户不再盯着空白网格。
             Repo.cachedCategory(cacheKey)?.let { hit ->
-                items = groupLanguageVariants(hit.items)
+                baseItems = groupLanguageVariants(hit.items)
                 facets = hit.facets
                 alive = hit.alive
                 sources = hit.sources
+                items = filtered(baseItems, genre, area, year, sort)
             }
-            // 冷启动没有分类缓存时，先用首页缓存里的同分类卡片垫上，
-            // 让页面立刻有内容；服务器的完整结果回来后再替换。
-            if (items.isEmpty()) {
+            // 没有分类缓存时，先用首页缓存里的同分类卡片垫上。
+            if (baseItems.isEmpty()) {
                 val seed = Repo.homeItems.filter { key == "all" || categoryKeyOf(it) == key }
-                if (seed.isNotEmpty()) items = groupLanguageVariants(seed)
+                if (seed.isNotEmpty()) {
+                    baseItems = groupLanguageVariants(seed)
+                    facets = Repo.facetsFor(baseItems)
+                    items = filtered(baseItems, genre, area, year, sort)
+                }
             }
         }
         if (append) loadingMore = true else loading = true
@@ -1387,36 +1407,53 @@ fun CategoryScreenServerV2(
         try {
             val cat = if (key == "all") "home" else key
             val online = ServerApi.probe()
-            val res = if (online) ServerApi.list(cat, p, genre, area, year, sort) else null
+            val res = if (online) ServerApi.list(cat, p, "", "", "", "new") else null
             if (my != loadSeq) return
             if (res != null) {
-                items = if (append) groupLanguageVariants(items + res.items) else groupLanguageVariants(res.items)
+                baseItems = groupLanguageVariants(if (append) baseItems + res.items else res.items)
+                items = filtered(baseItems, genre, area, year, sort)
                 if (res.items.isEmpty() && append) endReached = true
                 alive = res.alive
                 sources = res.sources
-                facets = res.facets
+                facets = if (res.facets.genres.isNotEmpty() || res.facets.areas.isNotEmpty() || res.facets.years.isNotEmpty()) res.facets else Repo.facetsFor(baseItems)
                 page = p
                 error = null
-                Repo.saveCategory(cacheKey, items, facets, alive, sources)
+                Repo.saveCategory(cacheKey, baseItems, facets, alive, sources)
+                if (res.partial && !append) {
+                    // 服务端先给了一屏，后台还在汇总；2.6 秒后静默补一次完整池子。
+                    scope.launch {
+                        delay(2600)
+                        if (my == loadSeq) load(1, false)
+                    }
+                }
             } else {
-                // PC 不在线：手机直接按订阅里的 cats 分类拉源，朋友不需要开电脑。
-                val local = Repo.category(cat, p, genre, area, year)
+                // PC 不在线：手机直接拉源；每到一个源就先上屏，不再等 21 个源全部回完。
+                val local = Repo.category(cat, p, "", "", "", onPartial = if (append) null else { partial ->
+                    if (my == loadSeq) {
+                        baseItems = groupLanguageVariants(partial.items)
+                        facets = partial.facets
+                        alive = partial.alive
+                        sources = partial.sources
+                        items = filtered(baseItems, genre, area, year, sort)
+                    }
+                })
                 if (my != loadSeq) return
                 val localItems = local.items.ifEmpty {
                     Repo.homeItems.filter { key == "all" || categoryKeyOf(it) == key }
                 }
-                items = sortLocal(groupLanguageVariants(if (append) items + localItems else localItems))
+                baseItems = groupLanguageVariants(if (append) baseItems + localItems else localItems)
+                items = filtered(baseItems, genre, area, year, sort)
                 if (localItems.isEmpty() && append) endReached = true
                 alive = if (local.alive > 0) local.alive else Repo.sources.size
                 sources = if (local.sources > 0) local.sources else Repo.sources.size
                 facets = if (local.facets.genres.isNotEmpty() || local.facets.areas.isNotEmpty() || local.facets.years.isNotEmpty()) {
                     local.facets
                 } else {
-                    Repo.facetsFor(Repo.homeItems.filter { key == "all" || categoryKeyOf(it) == key })
+                    Repo.facetsFor(baseItems)
                 }
                 page = p
                 error = if (items.isEmpty()) "这个分类暂时没有加载到内容，换一个分类或稍后重试" else null
-                Repo.saveCategory(cacheKey, items, facets, alive, sources)
+                Repo.saveCategory(cacheKey, baseItems, facets, alive, sources)
             }
         } catch (e: Exception) {
             if (my == loadSeq && !append && items.isEmpty()) error = "分类加载失败，检查网络后重试"
@@ -1428,12 +1465,25 @@ fun CategoryScreenServerV2(
         }
     }
 
+    fun applyDraft() {
+        genre = dGenre; area = dArea; year = dYear; sort = dSort
+        filtersOpen = false
+        if (baseItems.isNotEmpty()) {
+            items = filtered(baseItems, dGenre, dArea, dYear, dSort)
+            facets = Repo.facetsFor(baseItems)
+            error = null
+        } else {
+            scope.launch { load(1, false) }
+        }
+    }
+
     LaunchedEffect(key) {
-        Repo.cachedCategory(Repo.categoryCacheKey(key, genre, area, year, sort))?.let { hit ->
-            items = groupLanguageVariants(hit.items)
+        Repo.cachedCategory(Repo.categoryCacheKey(key, "", "", "", "new"))?.let { hit ->
+            baseItems = groupLanguageVariants(hit.items)
             facets = hit.facets
             alive = hit.alive
             sources = hit.sources
+            items = filtered(baseItems, genre, area, year, sort)
             loading = false
         }
         load(1, false)
@@ -1471,23 +1521,33 @@ fun CategoryScreenServerV2(
         }
         Spacer(Modifier.height(8.dp))
         val activeFilter = listOf(
-            genre.takeIf { it.isNotBlank() }?.let { "类型 $it" },
-            area.takeIf { it.isNotBlank() }?.let { "地区 $it" },
-            year.takeIf { it.isNotBlank() },
-            when (sort) { "score" -> "评分↓"; "score_asc" -> "评分↑"; "hot" -> "最热"; else -> null }
+            dGenre.takeIf { it.isNotBlank() }?.let { "类型 $it" },
+            dArea.takeIf { it.isNotBlank() }?.let { "地区 $it" },
+            dYear.takeIf { it.isNotBlank() },
+            when (dSort) { "score" -> "评分↓"; "score_asc" -> "评分↑"; "hot" -> "最热"; else -> null }
         ).filterNotNull()
+        val pending = dGenre != genre || dArea != area || dYear != year || dSort != sort
         Row(
             Modifier.fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 6.dp)
-                .clickable { filtersOpen = !filtersOpen },
+                .clickable {
+                    if (filtersOpen) {
+                        if (pending) applyDraft() else filtersOpen = false
+                    } else {
+                        filtersOpen = true
+                    }
+                },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("筛选", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(9.dp))
             Text(
-                if (activeFilter.isEmpty()) "类型 · 地区 · 年份 · 排序"
-                else activeFilter.joinToString(" / "),
-                color = if (activeFilter.isEmpty()) TextDim else TextSub,
+                when {
+                    pending -> "待应用：" + (if (activeFilter.isEmpty()) "全部" else activeFilter.joinToString(" / "))
+                    activeFilter.isEmpty() -> "类型 · 地区 · 年份 · 排序"
+                    else -> activeFilter.joinToString(" / ")
+                },
+                color = if (pending) Accent else if (activeFilter.isEmpty()) TextDim else TextSub,
                 fontSize = 9.sp,
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
@@ -1498,20 +1558,53 @@ fun CategoryScreenServerV2(
             // 采集站的 facets 偶尔只回前几个；悬疑/科幻/奇幻/儿童这些必须能点到，
             // 所以用内置全集兜底，再与服务器返回的并集。
             val genreOptions = (facets.genres + ALL_GENRES_V2).distinct()
-            FilterRowV2("类型", genreOptions, genre) { genre = it; scope.launch { load(1, false) } }
-            FilterRowV2("地区", facets.areas.take(10), area) { area = it; scope.launch { load(1, false) } }
-            FilterRowV2("年份", facets.years.take(10), year) { year = it; scope.launch { load(1, false) } }
+            // 只改草稿，不发请求；点“应用筛选”才一次性内存过滤。
+            FilterRowV2("类型", genreOptions, dGenre) { dGenre = it }
+            FilterRowV2("地区", facets.areas.take(10), dArea) { dArea = it }
+            FilterRowV2("年份", facets.years.take(10), dYear) { dYear = it }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("排序", color = TextDim, fontSize = 9.sp, modifier = Modifier.width(34.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item { FilterChipV2("最新", sort == "new") { sort = "new"; scope.launch { load(1, false) } } }
-                    item { FilterChipV2("评分 ↓", sort == "score") { sort = "score"; scope.launch { load(1, false) } } }
-                    item { FilterChipV2("评分 ↑", sort == "score_asc") { sort = "score_asc"; scope.launch { load(1, false) } } }
-                    item { FilterChipV2("最热", sort == "hot") { sort = "hot"; scope.launch { load(1, false) } } }
+                    item { FilterChipV2("最新", dSort == "new") { dSort = "new" } }
+                    item { FilterChipV2("评分 ↓", dSort == "score") { dSort = "score" } }
+                    item { FilterChipV2("评分 ↑", dSort == "score_asc") { dSort = "score_asc" } }
+                    item { FilterChipV2("最热", dSort == "hot") { dSort = "hot" } }
                 }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (pending) Accent else Color.White.copy(alpha = 0.05f))
+                        .clickable { if (pending) applyDraft() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (pending) "应用筛选 · 立即刷新" else "筛选已应用",
+                        color = if (pending) Color(0xFF0B0B0E) else TextDim,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "重置",
+                    color = TextSub,
+                    fontSize = 10.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White.copy(alpha = 0.05f))
+                        .clickable {
+                            dGenre = ""; dArea = ""; dYear = ""; dSort = "new"
+                            applyDraft()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                )
             }
         }
         if (items.isEmpty() && !loading) {
