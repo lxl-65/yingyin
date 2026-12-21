@@ -1,7 +1,7 @@
 {
-  "versionCode": 27,
-  "versionName": "0.3.22",
+  "versionCode": 28,
+  "versionName": "0.3.23",
   "updated": "2026-12-21",
-  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.22/yingyin-0.3.22.apk",
-  "notes": "换电脑或路由器换了 IP 后不用再手填地址：[我的 → 电脑连接] 里新增「自动找电脑」，手机和电脑在同一个 Wi-Fi 就会自动找到并填好地址。另外读屏能念出图标名字了，展开/收起更好点。"
+  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.23/yingyin-0.3.23.apk",
+  "notes": "修短剧封面大片不显示：慢图床的图服务端要多抓几秒，App 以前一次失败就放弃、整页只剩首字占位；现在会隔 1.2 秒重试（最多 3 次），第二三次就能出图。另：失效的 6 个源已隐藏，源数显示 21 个。"
 }

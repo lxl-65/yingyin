@@ -505,13 +505,21 @@ private fun CoverImage(
         // 服务器按片名查好的 TMDB 海报：列表用 pic(w500)，大图/详情背景用 hpic(w1280)；没有才用源站 270 宽小图
         val artUrl = (if (fallbackSize >= 30) hpic?.takeIf { it.isNotBlank() } else null) ?: url
         var rawFallback by remember(artUrl) { mutableStateOf(false) }
+        var retry by remember(artUrl) { mutableStateOf(0) }
+        val scope = rememberCoroutineScope()
         // 只有 PC 在线（刚探测成功）才把封面交给 /img 代理；否则直接取原图，不再每张图白等 1.5 秒超时。
         val pcOnline = ServerApi.isOnline()
         val proxyUrl = remember(artUrl, pcOnline) {
             if (artUrl.isNullOrBlank() || !pcOnline) artUrl else ServerApi.imageProxy(artUrl)
         }
-        val dataUrl = if (!rawFallback) proxyUrl else artUrl
-        val request = remember(dataUrl, rawFallback) {
+        // 慢图床（短剧的 ukuapi88 等）服务端抓一张要 3–8 秒：代理第一次会回 503 并在后台继续抓，
+        // 这里隔 1.2 秒带 r=n 再请求代理（最多 3 次），通常第二次就命中服务端磁盘缓存，不用退回源站直连。
+        val dataUrl = when {
+            retry > 0 -> proxyUrl?.let { it + (if ('?' in it) "&" else "?") + "r=" + retry }
+            !rawFallback -> proxyUrl
+            else -> artUrl
+        }
+        val request = remember(dataUrl, rawFallback, retry) {
             if (dataUrl.isNullOrBlank()) null else ImageRequest.Builder(ctx)
                 .data(dataUrl)
                 .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36")
@@ -532,7 +540,11 @@ private fun CoverImage(
             contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize(),
             onError = {
-                if (!rawFallback && artUrl != null && proxyUrl != artUrl) rawFallback = true
+                when {
+                    retry == 0 && !rawFallback && artUrl != null && proxyUrl != artUrl -> rawFallback = true
+                    retry < 3 -> scope.launch { delay(1200L); retry += 1 }
+                    else -> {}
+                }
             }
         )
     }
