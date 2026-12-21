@@ -70,9 +70,7 @@ $ADB exec-out screencap -p > home.png
 
 - App 内置 TVBox 兼容层（type3 dex 爬虫）没做，属于 0.4 的爬虫层。
 - 服务地址没有自动发现，还是手填 IP；手动改地址的入口已有。
-- 图标 `contentDescription` 没补（`Icon(..., null, ...)` 全仓还有 19 处：NewScreens 16、SourceScreen 2、Player 1），读屏没有名字。
 - 详情页线路文案仍是「N 条线路 · M 集」，M 是各线路最大集数，歧义没改。
-- 「展开/收起」是文字直接 clickable，触摸区还没加到 48dp。
 - 播放器内部选集/线路面板、UI 大改仍后置。
 
 ## 服务器端配套改动
@@ -81,5 +79,7 @@ $ADB exec-out screencap -p > home.png
 - TMDB key 只在服务器：`C:/AI/demo/yingyin/data/tmdb_key.txt`（`data/*` 已被 git 忽略），App 里没有、也不该有 key。
 - TMDB 接口走 `api.tmdb.org` **直连**（0.6–0.7s；`api.themoviedb.org` 直连不通），不需要代理；`image.tmdb.org` 图片由服务端 `/img` 抓进本地 `imgcache`。
 - 结果缓存在 `data/poster_hd.json`；没 key 或查不到就保持源图，不编不猜；App 端 `hpic` 为空时自动回退源站图。
-- 片源台账：27 条（26 采集源 + 小鸡本地源），本轮体检列表 20/27、可播 19/27，6 条旧源当前连不上（`ffzy5.tv` / `api.maoyanapi.top` / `iqiyizyapi.com` / `jszyapi.com` / `qlys.cc` / `subocj.com`）。
+- 片源台账：27 条（26 采集源 + 小鸡本地源），本轮体检列表 20/27、可播 19/27，6 条旧源第一轮连不上；傍晚复测：`subocj.com`（速播）恢复（四步全过，但列表 11–16s、搜索偶发超时）；`qlys.cc` 原 maccms API 已 404（站改信息站）；`ffzy5.tv` / `api.maoyanapi.top` / `iqiyizyapi.com` / `jszyapi.com` 当前不可达（DNS 解析到可疑 IP、TCP 超时）。
+- 网络地址：`/tvbox/index.json` 在本机以 127.0.0.1 访问时改用局域网 IP 拼订阅地址。
+- 海报：TMDB 查询支持片名变体（季号/年份/副标题/方括号，剧集季号放宽开播年）；详情带 `srcpic`（源站原图）作最后兜底。
 - 服务端这轮改动在网页端和 App 共用一份，网页端没有单独发版。
