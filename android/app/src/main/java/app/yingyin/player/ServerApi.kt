@@ -108,6 +108,45 @@ object ServerApi {
 
     fun hasPassword(): Boolean = savedPw.isNotBlank()
 
+    /** 局域网「自动找电脑」：广播 YYDISCOVER（UDP 8898），放映厅服务回 {app:"yingyin",port:8899}。
+        2.5 秒内没回包就返回空。只找，不改地址——改地址仍走 setBase。 */
+    suspend fun discover(timeoutMs: Long = 2500): List<String> = withContext(Dispatchers.IO) {
+        val found = LinkedHashSet<String>()
+        var sock: java.net.DatagramSocket? = null
+        try {
+            sock = java.net.DatagramSocket()
+            sock.broadcast = true
+            sock.soTimeout = 400
+            val msg = "YYDISCOVER".toByteArray()
+            val targets = LinkedHashSet<java.net.InetAddress>()
+            targets.add(java.net.InetAddress.getByName("255.255.255.255"))
+            try {   // 有些路由挡 255.255.255.255，再往各网卡的子网广播地址各发一份
+                val nics = java.net.NetworkInterface.getNetworkInterfaces()
+                while (nics != null && nics.hasMoreElements()) {
+                    val n = nics.nextElement()
+                    if (!n.isUp || n.isLoopback) continue
+                    for (ia in n.interfaceAddresses) { val bw = ia.broadcast; if (bw != null) targets.add(bw) }
+                }
+            } catch (e: Exception) { }
+            for (t in targets) { try { sock.send(java.net.DatagramPacket(msg, msg.size, t, 8898)) } catch (e: Exception) { } }
+            val deadline = System.currentTimeMillis() + timeoutMs
+            val buf = ByteArray(512)
+            while (System.currentTimeMillis() < deadline) {
+                val pkt = java.net.DatagramPacket(buf, buf.size)
+                try {
+                    sock.receive(pkt)
+                    val j = JSONObject(String(pkt.data, 0, pkt.length))
+                    if (j.optString("app") == "yingyin") found.add(pkt.address.hostAddress + ":" + j.optInt("port", 8899))
+                } catch (e: java.net.SocketTimeoutException) {
+                } catch (e: Exception) { }
+            }
+        } catch (e: Exception) {
+        } finally {
+            try { sock?.close() } catch (e: Exception) { }
+        }
+        found.toList()
+    }
+
     /** 登录成功后只存 Android Keystore 加密后的密文，下次打开不用再输。 */
     fun rememberPassword(ctx: Context, pw: String) {
         savedPw = pw

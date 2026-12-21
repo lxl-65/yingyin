@@ -1,7 +1,7 @@
 {
-  "versionCode": 26,
-  "versionName": "0.3.21",
+  "versionCode": 27,
+  "versionName": "0.3.22",
   "updated": "2026-12-21",
-  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.21/yingyin-0.3.21.apk",
-  "notes": "海报统一换成高清图：首页、搜索、详情用的是同一张高清海报，详情背景用 1280 大图，不再一放大就糊；内置片源 21 → 26 个，连上电脑时共 27 个源。"
+  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.22/yingyin-0.3.22.apk",
+  "notes": "换电脑或路由器换了 IP 后不用再手填地址：[我的 → 电脑连接] 里新增「自动找电脑」，手机和电脑在同一个 Wi-Fi 就会自动找到并填好地址。另外读屏能念出图标名字了，展开/收起更好点。"
 }

@@ -1900,7 +1900,7 @@ fun DetailScreenV2(
                         }
                         Spacer(Modifier.height(7.dp))
                         Text(
-                            if (lines.isNotEmpty()) "${lines.size} 条线路 · ${maxEpisodes} 集" else "线路整理中",
+                            if (lines.isEmpty()) "线路整理中" else if (maxEpisodes > 0) "${lines.size} 条线路 · 最多 ${maxEpisodes} 集" else "${lines.size} 条线路",
                             color = TextDim,
                             fontSize = 11.sp
                         )
@@ -2461,6 +2461,7 @@ private fun PcLoginDialogV2(
     var pcAddr by remember { mutableStateOf(ServerApi.currentBase()) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
+    var tip by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         containerColor = Panel,
@@ -2484,6 +2485,29 @@ private fun PcLoginDialogV2(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
                 )
+                TextButton(
+                    enabled = !busy && tip.isBlank(),
+                    onClick = {
+                        scope.launch {
+                            busy = true; msg = ""
+                            tip = "正在找电脑…"
+                            val hit = ServerApi.discover()
+                            if (hit.isEmpty()) {
+                                tip = ""
+                                msg = "没找到电脑：确认电脑开着放映厅、手机和电脑连的是同一个 Wi-Fi"
+                            } else {
+                                pcAddr = hit[0]
+                                tip = "找到电脑：${hit[0]}，已填进上面的地址"
+                            }
+                            busy = false
+                        }
+                    },
+                    contentPadding = PaddingValues(0.dp),
+                    modifier = Modifier.heightIn(min = 44.dp)
+                ) { Text("自动找电脑（同一 Wi-Fi）", fontSize = 12.sp) }
+                if (tip.isNotBlank()) {
+                    Text(tip, color = TextSub, fontSize = 11.sp)
+                }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = pw,
