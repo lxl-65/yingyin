@@ -49,6 +49,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -609,7 +610,7 @@ private fun SectionTitleV2(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("查看全部", color = TextSub, fontSize = 12.sp)
-                Icon(Icons.Outlined.ChevronRight, null, tint = TextSub, modifier = Modifier.size(13.dp))
+                Icon(Icons.Outlined.ChevronRight, "查看全部", tint = TextSub, modifier = Modifier.size(13.dp))
             }
         }
     }
@@ -726,7 +727,7 @@ private fun CategoryChipsV2(onCategory: (String, String) -> Unit) {
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(info.icon, null, tint = info.accent, modifier = Modifier.size(13.dp))
+                Icon(info.icon, info.title, tint = info.accent, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(5.dp))
                 Text(info.title, color = TextSub, fontSize = 12.sp)
             }
@@ -855,7 +856,7 @@ private fun ContinueCardV2(entry: WatchEntry, onOpen: () -> Unit) {
             Modifier.size(35.dp).clip(CircleShape).background(Accent),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Outlined.PlayArrow, null, tint = Color(0xFF1B0B05), modifier = Modifier.size(20.dp))
+            Icon(Icons.Outlined.PlayArrow, "继续播放", tint = Color(0xFF1B0B05), modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -870,7 +871,7 @@ private fun EmptyHomeV2(onSearch: () -> Unit) {
             Modifier.size(54.dp).clip(CircleShape).background(Panel),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Outlined.Search, null, tint = TextSub, modifier = Modifier.size(23.dp))
+            Icon(Icons.Outlined.Search, "搜索", tint = TextSub, modifier = Modifier.size(23.dp))
         }
         Spacer(Modifier.height(14.dp))
         Text("还没有观看记录", color = TextMain, fontFamily = Serif, fontSize = 19.sp)
@@ -881,7 +882,7 @@ private fun EmptyHomeV2(onSearch: () -> Unit) {
             Modifier.clip(RoundedCornerShape(50)).background(Accent).clickable(onClick = onSearch).padding(horizontal = 18.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Outlined.Search, null, tint = Color(0xFF1B0B05), modifier = Modifier.size(15.dp))
+            Icon(Icons.Outlined.Search, "搜索", tint = Color(0xFF1B0B05), modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(5.dp))
             Text("去搜索", color = Color(0xFF1B0B05), fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
@@ -979,7 +980,7 @@ fun SearchScreenV2(onOpen: (Item) -> Unit, onBack: () -> Unit) {
                     .padding(horizontal = 13.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.Search, null, tint = TextSub, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Search, "搜索", tint = TextSub, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(9.dp))
                 BasicTextField(
                     value = query,
@@ -1143,7 +1144,7 @@ private fun SearchResultRowV2(item: Item, onOpen: (Item) -> Unit) {
                 }
             }
         }
-        Icon(Icons.Outlined.ChevronRight, null, tint = TextDim, modifier = Modifier.size(18.dp))
+        Icon(Icons.Outlined.ChevronRight, "查看详情", tint = TextDim, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -1228,7 +1229,7 @@ private fun CategoryTileV2(info: CategoryInfoV2, count: Int, onClick: () -> Unit
                 Modifier.size(34.dp).clip(CircleShape).background(info.accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(info.icon, null, tint = info.accent, modifier = Modifier.size(17.dp))
+                Icon(info.icon, info.title, tint = info.accent, modifier = Modifier.size(17.dp))
             }
             Spacer(Modifier.weight(1f))
             if (info.key == "private") BadgeV2("18+", color = info.accent)
@@ -1547,6 +1548,7 @@ fun CategoryScreenServerV2(
         Row(
             Modifier.fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 6.dp)
+                .heightIn(min = 48.dp)
                 .clickable {
                     if (filtersOpen) {
                         if (pending) applyDraft() else filtersOpen = false
@@ -1676,7 +1678,7 @@ private fun PrivateGateV2(onBack: () -> Unit, onUnlock: () -> Unit) {
                 Modifier.size(72.dp).clip(CircleShape).background(Color(0xFF9A7BFF).copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Outlined.Lock, null, tint = Color(0xFFB9A5FF), modifier = Modifier.size(32.dp))
+                Icon(Icons.Outlined.Lock, "私密内容", tint = Color(0xFFB9A5FF), modifier = Modifier.size(32.dp))
             }
             Spacer(Modifier.height(20.dp))
             Text("只放在这一个地方", color = TextMain, fontFamily = Serif, fontSize = 25.sp, fontWeight = FontWeight.Bold)
@@ -2028,7 +2030,9 @@ fun DetailScreenV2(
                                         if (descOpen) "收起" else "展开",
                                         color = AccentSoft,
                                         fontSize = 12.sp,
-                                        modifier = Modifier.clickable { descOpen = !descOpen }
+                                        modifier = Modifier
+                                            .clickable { descOpen = !descOpen }
+                                            .minimumInteractiveComponentSize()
                                     )
                                 }
                             }
@@ -2094,7 +2098,9 @@ fun DetailScreenV2(
                                     if (showAllEpisodes) "收起" else "展开全部",
                                     color = AccentSoft,
                                     fontSize = 12.sp,
-                                    modifier = Modifier.clickable { showAllEpisodes = !showAllEpisodes }
+                                    modifier = Modifier
+                                        .clickable { showAllEpisodes = !showAllEpisodes }
+                                        .minimumInteractiveComponentSize()
                                 )
                             }
                         }
@@ -2366,7 +2372,7 @@ private fun MeScreenV2(
                 }
                 Spacer(Modifier.width(8.dp))
                 Text("管理", color = AccentSoft, fontSize = 12.sp)
-                Icon(Icons.Outlined.ChevronRight, null, tint = TextDim, modifier = Modifier.size(17.dp))
+                Icon(Icons.Outlined.ChevronRight, "管理播放源", tint = TextDim, modifier = Modifier.size(17.dp))
             }
         }
 
@@ -2536,7 +2542,7 @@ private fun MeEntryRowV2(
             Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Accent.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, null, tint = AccentSoft, modifier = Modifier.size(18.dp))
+            Icon(icon, title, tint = AccentSoft, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
@@ -2548,7 +2554,7 @@ private fun MeEntryRowV2(
             Spacer(Modifier.height(3.dp))
             Text(hint, color = TextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Icon(Icons.Outlined.ChevronRight, null, tint = TextDim, modifier = Modifier.size(18.dp))
+        Icon(Icons.Outlined.ChevronRight, "查看详情", tint = TextDim, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -2656,7 +2662,7 @@ private fun UpdateDialogV2(info: UpdateInfo, onDismiss: () -> Unit) {
                     Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Accent),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Outlined.AutoAwesome, null, tint = Color(0xFF1D0C08), modifier = Modifier.size(22.dp))
+                    Icon(Icons.Outlined.AutoAwesome, "新版本", tint = Color(0xFF1D0C08), modifier = Modifier.size(22.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
@@ -2731,7 +2737,7 @@ private fun UpdateCardV2(info: UpdateInfo) {
             Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Accent.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(Icons.Outlined.AutoAwesome, null, tint = AccentSoft, modifier = Modifier.size(19.dp))
+            Icon(Icons.Outlined.AutoAwesome, "新版本", tint = AccentSoft, modifier = Modifier.size(19.dp))
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
@@ -2739,7 +2745,7 @@ private fun UpdateCardV2(info: UpdateInfo) {
             Spacer(Modifier.height(3.dp))
             Text("点这里下载覆盖安装，记录会保留", color = TextSub, fontSize = 11.sp)
         }
-        Icon(Icons.Outlined.ChevronRight, null, tint = AccentSoft, modifier = Modifier.size(17.dp))
+        Icon(Icons.Outlined.ChevronRight, "查看更新", tint = AccentSoft, modifier = Modifier.size(17.dp))
     }
 }
 
@@ -2797,7 +2803,7 @@ private fun WatchRowV2(item: Item, sub: String, onDelete: (() -> Unit)? = null, 
                 Icon(Icons.Outlined.Close, "删除", tint = TextDim, modifier = Modifier.size(17.dp))
             }
         }
-        Icon(Icons.Outlined.ChevronRight, null, tint = TextDim, modifier = Modifier.size(17.dp))
+        Icon(Icons.Outlined.ChevronRight, "查看详情", tint = TextDim, modifier = Modifier.size(17.dp))
     }
     if (confirmDelete && onDelete != null) {
         AlertDialog(

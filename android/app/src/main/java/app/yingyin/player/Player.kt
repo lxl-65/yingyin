@@ -370,7 +370,7 @@ fun PlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(30.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PlayerSeekButton(Icons.Rounded.Replay10) {
+                    PlayerSeekButton(Icons.Rounded.Replay10, "后退10秒") {
                         exo.seekTo((exo.currentPosition - 10_000L).coerceAtLeast(0L))
                     }
                     Box(
@@ -390,7 +390,7 @@ fun PlayerScreen(
                             modifier = Modifier.size(32.dp)
                         )
                     }
-                    PlayerSeekButton(Icons.Rounded.Forward10) {
+                    PlayerSeekButton(Icons.Rounded.Forward10, "前进10秒") {
                         val max = exo.duration.coerceAtLeast(0L)
                         val target = exo.currentPosition + 10_000L
                         exo.seekTo(if (max > 0L) target.coerceAtMost(max) else target)
@@ -493,7 +493,7 @@ fun PlayerScreen(
                     ) {
                         Icon(
                             Icons.Outlined.AspectRatio,
-                            null,
+                            "画面比例",
                             tint = Color.White.copy(alpha = 0.82f),
                             modifier = Modifier.size(12.dp)
                         )
@@ -527,7 +527,7 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun PlayerSeekButton(icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+private fun PlayerSeekButton(icon: androidx.compose.ui.graphics.vector.ImageVector, contentDescription: String, onClick: () -> Unit) {
     Box(
         Modifier
             .size(46.dp)
@@ -535,6 +535,6 @@ private fun PlayerSeekButton(icon: androidx.compose.ui.graphics.vector.ImageVect
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(28.dp))
+        Icon(icon, contentDescription, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(28.dp))
     }
 }

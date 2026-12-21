@@ -108,7 +108,7 @@ fun SourcesScreenV2(onBack: () -> Unit) {
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Add, null, tint = Color(0xFF1B0B05), modifier = Modifier.size(18.dp))
+                Icon(Icons.Filled.Add, "添加片源", tint = Color(0xFF1B0B05), modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(7.dp))
                 Text("添加自定义片源", color = Color(0xFF1B0B05), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
@@ -188,7 +188,7 @@ private fun SourceRowV2(source: Source, onClick: () -> Unit) {
                 Text("上次响应 ${source.ms}ms", color = TextDim.copy(alpha = 0.7f), fontSize = 11.sp)
             }
         }
-        Icon(Icons.Outlined.ChevronRight, null, tint = TextDim, modifier = Modifier.size(17.dp))
+        Icon(Icons.Outlined.ChevronRight, "查看详情", tint = TextDim, modifier = Modifier.size(17.dp))
     }
 }
 
