@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>影视仓 App 端 · 真机扫描报告 · 2026-12-15</title>
+<style>
+  :root{--bg:#070a12;--panel:#0d1320;--line:#1d2636;--txt:#e8edf7;--dim:#8b97ad;--gold:#f3c969;--good:#6cf0b0;--warn:#ffb35c;--bad:#ff7a7a}
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  a{color:var(--gold)}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  header{padding:56px 0 28px;border-bottom:1px solid var(--line)}
+  .eyebrow{font:12px/1 ui-monospace,Consolas,monospace;letter-spacing:.18em;color:var(--gold);text-transform:uppercase}
+  h1{font-size:40px;line-height:1.2;margin:14px 0 10px;letter-spacing:-.01em}
+  .sub{color:var(--dim);max-width:820px}
+  nav.toc{position:sticky;top:0;z-index:5;background:rgba(7,10,18,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  nav.toc .wrap{display:flex;gap:6px;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}
+  nav.toc a{font-size:13px;color:var(--dim);text-decoration:none;border:1px solid transparent;border-radius:999px;padding:5px 12px}
+  nav.toc a:hover{color:var(--txt);border-color:var(--line)}
+  section{padding:40px 0 8px}
+  h2{font-size:26px;margin:0 0 6px}
+  h2 .n{color:var(--gold);font:14px ui-monospace,Consolas,monospace;margin-right:10px}
+  .lead{color:var(--dim);margin:0 0 20px;max-width:860px}
+  .cards{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:22px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .card b{display:block;font-size:26px;line-height:1.2}
+  .card span{display:block;font-size:12px;color:var(--dim);margin-top:4px}
+  .verdict{border-left:3px solid var(--gold);background:var(--panel);border-radius:0 14px 14px 0;padding:18px 22px;font-size:16px}
+  .verdict strong{color:var(--gold)}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin:14px 0 8px}
+  th{font-size:12px;font-weight:600;color:var(--dim);text-align:left;border-bottom:1px solid var(--line);padding:8px 10px}
+  td{border-bottom:1px solid var(--line);padding:10px;vertical-align:top}
+  tr:last-child td{border-bottom:none}
+  .lv{display:inline-block;font:11px ui-monospace,Consolas,monospace;border-radius:5px;padding:1px 6px;white-space:nowrap}
+  .p1{background:rgba(255,122,122,.16);color:var(--bad)}
+  .p2{background:rgba(255,179,92,.16);color:var(--warn)}
+  .p3{background:rgba(108,240,176,.12);color:var(--good)}
+  .num{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:var(--gold);white-space:nowrap}
+  ul{color:var(--dim);margin:8px 0 14px;padding-left:20px}
+  ul b,li b{color:var(--txt)}
+  .small{font-size:12.5px;color:var(--dim)}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:#111a2a;border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:#c9d6ea}
+  .ok{color:var(--good)} .no{color:var(--bad)}
+  footer{border-top:1px solid var(--line);margin-top:40px;padding:26px 0 60px;color:var(--dim);font-size:12.5px}
+  @media(max-width:760px){h1{font-size:30px}.cards{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="eyebrow">yingyin-app · 真机扫描 · 2026-12-15</div>
+    <h1>影视仓 App 端 · 真机扫描报告</h1>
+    <p class="sub">设备 Mi Note 3（Android 11 · 1080×1920 @420dpi）· ADB <code>83e3caf8</code> · 影视仓 <b>0.3.19 (24)</b>。上一轮看的是能力展厅的网页端，这一轮把手机上的 App 端按同一标准过了一遍：真机操作 + 截图 + uiautomator 节点 + 日志。</p>
+  </div>
+</header>
+
+<nav class="toc"><div class="wrap">
+  <a href="#verdict">结论</a><a href="#how">怎么扫的</a><a href="#screens">9 个界面</a><a href="#fixed">已修 2 处</a><a href="#todo">建议（未动）</a><a href="#accept">30 秒验收</a>
+</div></nav>
+
+<main class="wrap">
+
+<section id="verdict">
+  <h2><span class="n">00</span>一句话结论</h2>
+  <div class="cards">
+    <div class="card"><b>9 / 9</b><span>个界面正常打开</span></div>
+    <div class="card"><b>0</b><span>条 FATAL / 崩溃</span></div>
+    <div class="card"><b>318 ms</b><span>冷启动（TotalTime）</span></div>
+    <div class="card"><b>51.7 MB</b><span>常驻 PSS</span></div>
+    <div class="card"><b>2</b><span>处已修 + 真机复验</span></div>
+  </div>
+  <div class="verdict">
+    App 端在真机上整体健康：首页、分类、筛选、搜索、详情、播放、我的、播放源全部走通，冷启动 318–406 ms，PSS 约 52 MB，logcat 0 条 FATAL。
+    真正要改的是<strong>一致性</strong>：同一个「源数」在分类页写 22、在「我的」页写 21；还有 51 处 <code>TextDim</code> 小字的对比度只有 3.76:1，不达 AA。这两处本轮已改并在真机上复验（22/22 对齐；TextDim #666B78 → #7D8390，5.27:1）。其余 4 条建议见第 04 节。
+  </div>
+</section>
+
+<section id="how">
+  <h2><span class="n">01</span>怎么扫的</h2>
+  <ul>
+    <li><b>设备</b>：Mi Note 3 · Android 11 · 1080×1920 · 420 dpi · ADB serial <code>83e3caf8</code>（用户已连好）</li>
+    <li><b>版本</b>：<code>app.yingyin.player</code> 0.3.19 / versionCode 24 · 首次安装 11-23 · 最后更新 12-06 14:08</li>
+    <li><b>动作</b>：am start -W 冷/热启动各 3 次；逐屏截图 + uiautomator dump；实点 分类→筛选→搜索→详情→播放→我的→播放源；dumpsys meminfo / gfxinfo / logcat</li>
+    <li><b>环境</b>：PC 放映厅 8899 在线（我的页显示「PC 放映厅 · 已连接」）</li>
+  </ul>
+  <table>
+    <tr><th>指标</th><th>实测</th><th>判断</th></tr>
+    <tr><td>冷启动 TotalTime</td><td class="num">318 / 406 ms（共 3 次）</td><td class="ok">✓ 快</td></tr>
+    <tr><td>热启动 TotalTime</td><td class="num">57 ms</td><td class="ok">✓</td></tr>
+    <tr><td>常驻内存 PSS / RSS</td><td class="num">51.7 MB / 116 MB</td><td class="ok">✓ 正常</td></tr>
+    <tr><td>连续快滑 174 帧</td><td class="num">90% ≤18 ms · 12% 掉帧</td><td class="ok">✓ 可接受</td></tr>
+    <tr><td>logcat FATAL</td><td class="num">0</td><td class="ok">✓</td></tr>
+  </table>
+</section>
+
+<section id="screens">
+  <h2><span class="n">02</span>9 个界面全过（逐个真机点过）</h2>
+  <table>
+    <tr><th>界面</th><th>结果</th><th>看到什么</th></tr>
+    <tr><td>① 首页</td><td class="ok">✓</td><td>「影视仓 BETA 0.3.19」；片单正常加载，无空卡</td></tr>
+    <tr><td>② 分类 → 电影</td><td class="ok">✓</td><td>89 部已加载 · 14/22 个源有回应；2:3 海报网格，无横溢</td></tr>
+    <tr><td>③ 筛选展开 → 应用</td><td class="ok">✓</td><td>选「动作」后 89 → 80 部；条件条「类型 动作」、清空都正常</td></tr>
+    <tr><td>④ 搜索「三体」</td><td class="ok">✓</td><td>热词点一下即出结果，标题/年份/源数齐</td></tr>
+    <tr><td>⑤ 详情页</td><td class="ok">✓</td><td>海报+标签+评分+6 条线路/40 集；简介、信息表、选集均在</td></tr>
+    <tr><td>⑥ 播放页</td><td class="ok">✓</td><td>进入后缓冲并起播（第 1 集），无报错</td></tr>
+    <tr><td>⑦ 我的</td><td class="ok">✓</td><td>收藏 1 / 看过 13 / 片源 22；片单、电脑连接、设置都在</td></tr>
+    <tr><td>⑧ 播放源管理</td><td class="ok">✓</td><td>21 全部源 · 0 自定义 · 21 内置；每行带接口与上次响应</td></tr>
+    <tr><td>⑨ 设置区</td><td class="ok">✓</td><td>「显示「私密」分类」默认关，说明文字完整</td></tr>
+  </table>
+  <p class="small">全程未出现白屏、卡死、ANR 或闪退；返回键层级正常。</p>
+</section>
+
+<section id="fixed">
+  <h2><span class="n">03</span>已修 2 处（真机复验）</h2>
+  <table>
+    <tr><th>级</th><th>位置</th><th>发现</th><th>处理</th></tr>
+    <tr><td><span class="lv p2">P2</span></td><td>我的页 · 源数</td>
+      <td>同一时刻：分类页写「<b>22 个源</b> · 与网页端同款分类」，我的页却写「<b>21 个源</b> · 手机直连片库」；「片源」统计也是 21，播放源 section 也是 21。<code>MeScreenV2</code> 直接用了 <code>Repo.sources.size</code>，没走 <code>Repo.sourceCount()</code>（Data.kt:356 —— 连 PC 时以服务端 22 为准）。</td>
+      <td>改 4 处：两行文案、片源统计、播放源 section count 全部改 <code>Repo.sourceCount()</code>；文案按 <code>pcOnline</code> 显示「电脑片库已连接 / 手机直连片库」。真机复验：<b>22 个源 · 电脑片库已连接</b>，与分类页一致。</td></tr>
+    <tr><td><span class="lv p3">P3</span></td><td>全局 · 对比度</td>
+      <td><code>TextDim = #666B78</code>：在 Bg #07080B 上 3.76:1，在 Panel 上 3.46:1，在 CardBg 上 3.26:1 —— 都低于 WCAG AA 的 4.5:1。它被 51 处使用（NewScreens 40 + SourceScreen 11），多为 9–10sp 的说明文字。</td>
+      <td>改 <code>TextDim → #7D8390</code>：Bg 5.27:1 / Panel 4.84:1 / CardBg 4.57:1，全部过 AA；观感只轻微提亮，不改层级。真机截图复验通过。</td></tr>
+  </table>
+  <p class="small">改动文件：<code>NewScreens.kt</code>（4 行）、<code>Theme.kt</code>（1 行）。重建 <code>:app:assembleRelease</code> → <code>adb install -r</code> → 读回 versionCode 24 / 0.3.19，真机复验。未动版本号、未发版。</p>
+</section>
+
+<section id="todo">
+  <h2><span class="n">04</span>建议（未动，等你拍板）</h2>
+  <table>
+    <tr><th>#</th><th>建议</th><th>依据</th></tr>
+    <tr><td>1</td><td>9–10sp 小字偏多：9sp 41 处、10sp 43 处、8sp 4 处（线路卡里的「8 集」是 8sp）</td><td>420dpi 下 8sp 约 2.1mm 高，路上看/小屏吃力；至少正文说明提到 10–11sp。</td></tr>
+    <tr><td>2</td><td>19 个 <code>Icon(..., null, ...)</code> 没有 contentDescription</td><td>读屏器件下这些按钮无名字；可给返回、收藏、搜索、播放等图标补中文语义。</td></tr>
+    <tr><td>3</td><td>详情页「6 条线路 · 40 集」有歧义：当前线路 1 只有 8 集</td><td>40 是各线路的最大集数；建议写「最多 40 集」或只显示当前线路集数。</td></tr>
+    <tr><td>4</td><td>「展开/收起」是 10sp 文字直接 clickable，没有 padding</td><td><code>NewScreens.kt:2046-2051</code>；点击区只有文字本身，建议加 48dp 触摸区。</td></tr>
+  </table>
+  <p class="small">另外 <code>TextDim.copy(alpha=0.7f)</code>（我的页页脚）仍低于 AA，改色后也还没覆盖，属于同一类的边角。</p>
+</section>
+
+<section id="accept">
+  <h2><span class="n">05</span>30 秒验收</h2>
+  <ul>
+    <li>手机打开「我的」：头部应显示「<b>22 个源 · 电脑片库已连接</b>」，片源卡也是 22 —— 和分类页「22 个源 · 与网页端同款分类」一致。</li>
+    <li>看「播放源」小字：应比之前亮一点（#7D8390）。</li>
+    <li><code>adb shell dumpsys package app.yingyin.player | grep versionName</code> → 0.3.19。</li>
+    <li>断网/关电脑再开「我的」：应回到「21 个源 · 手机直连片库」。</li>
+  </ul>
+  <p class="small">原始数据与截图：<code>C:\Users\61601\AppData\Local\hermes\cache\scratch\phone\</code>（mine.png / mine_after.png / detail.png / player8.png 等 20 张）。改前源码可由 git diff 还原。</p>
+</section>
+
+</main>
+<footer><div class="wrap">影视仓 App 端 · 真机扫描报告 · 2026-12-15 · 设备 Mi Note 3 (Android 11) · 包名 app.yingyin.player · 0.3.19 (24)</div></footer>
+</body>
+</html>

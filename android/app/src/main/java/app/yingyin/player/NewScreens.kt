@@ -96,21 +96,26 @@ private val SECTION_TITLES = linkedMapOf(
     "short" to "短剧精选"
 )
 
-/** 与网站 server.js 的 NSFW_RE 对齐：默认不显示，只有设置开关打开才放行。 */
-private val PRIVATE_WORDS = listOf(
-    "伦理", "三级", "情色", "色情", "成人", "福利", "写真", "里番", "肉番",
-    "女优", "无码", "有码", "麻豆", "自拍", "偷拍", "激情", "艳舞", "擦边"
+/** 与网站 server.js 的 NSFW_RE 同一套词根，但去掉「福利/写真/成人」这种裸词，
+ *  必须带片/视频/资源等后缀才算，避免把《福利院》《成人教育》误杀。 */
+private val PRIVATE_RE = Regex(
+    "伦理片?|三级片?|情色|色情|成人(?:片|动漫|视频|网站|小说)|福利(?:片|视频|资源|姬|社)|" +
+    "写真(?:集|视频|图|套)|里番|肉番|女优|无码|有码|麻豆|自拍|偷拍|激情|艳舞|擦边"
 )
 
 fun isPrivateItem(item: Item): Boolean {
-    val t = "${item.type} ${item.remarks} ${item.name}".lowercase(Locale.getDefault())
-    return PRIVATE_WORDS.any { t.contains(it) }
+    val meta = "${item.type} ${item.remarks}".lowercase(Locale.getDefault())
+    if (PRIVATE_RE.containsMatchIn(meta)) return true
+    // 片名只在出现明确的成人词时才判，裸「写真」「福利」不算。
+    val name = item.name.lowercase(Locale.getDefault())
+    return PRIVATE_RE.containsMatchIn(name)
 }
 
 /** 与网站 server.js 的 NAME_RULES 对齐，顺序不能乱：短剧在电视剧之前。 */
 fun categoryKeyOf(item: Item): String {
     if (isPrivateItem(item)) return "private"
-    val t = "${item.type} ${item.remarks} ${item.name}".lowercase(Locale.getDefault())
+    val meta = "${item.type} ${item.remarks}".lowercase(Locale.getDefault())
+    val t = meta.ifBlank { item.name.lowercase(Locale.getDefault()) }
     return when {
         listOf("纪录", "记录").any { t.contains(it) } -> "doc"
         listOf("短剧", "爽剧", "微短剧", "反转剧").any { t.contains(it) } -> "short"
@@ -126,7 +131,6 @@ fun categoryKeyOf(item: Item): String {
             "战争片", "犯罪片", "悬疑片", "冒险片", "奇幻片", "武侠片",
             "枪战片", "灾难片"
         ).any { t.contains(it) } -> "movie"
-        t.contains("剧") -> "series"
         t.endsWith("片") -> "movie"
         else -> "movie"
     }
@@ -445,7 +449,7 @@ private fun TabItemV2(
         Text(
             label,
             color = if (selected) Accent else TextDim,
-            fontSize = 10.sp,
+            fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
         )
     }
@@ -461,9 +465,9 @@ private fun WordmarkV2() {
         Text("影视仓", color = TextMain, fontFamily = Serif, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Spacer(Modifier.width(7.dp))
         Text(
-            "BETA ${BuildConfig.VERSION_NAME}",
+            "v${BuildConfig.VERSION_NAME}",
             color = AccentSoft,
-            fontSize = 8.sp,
+            fontSize = 11.sp,
             letterSpacing = 0.8.sp,
             modifier = Modifier
                 .border(1.dp, Accent.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
@@ -477,7 +481,9 @@ private fun CoverImage(
     url: String?,
     name: String,
     modifier: Modifier = Modifier,
-    fallbackSize: Int = 24
+    fallbackSize: Int = 24,
+    year: String = "",
+    hpic: String? = null
 ) {
     Box(modifier.background(CardBg)) {
         Box(
@@ -495,20 +501,28 @@ private fun CoverImage(
             )
         }
         val ctx = LocalContext.current
-        var rawFallback by remember(url) { mutableStateOf(false) }
-        // 先走 PC 的封面缓存；服务不在线/图片代理失败时再回退原图。
-        val proxyUrl = remember(url) { if (url.isNullOrBlank()) null else ServerApi.imageProxy(url) }
-        val dataUrl = if (!rawFallback) proxyUrl else url
+        // 服务器按片名查好的 TMDB 海报：列表用 pic(w500)，大图/详情背景用 hpic(w1280)；没有才用源站 270 宽小图
+        val artUrl = (if (fallbackSize >= 30) hpic?.takeIf { it.isNotBlank() } else null) ?: url
+        var rawFallback by remember(artUrl) { mutableStateOf(false) }
+        // 只有 PC 在线（刚探测成功）才把封面交给 /img 代理；否则直接取原图，不再每张图白等 1.5 秒超时。
+        val pcOnline = ServerApi.isOnline()
+        val proxyUrl = remember(artUrl, pcOnline) {
+            if (artUrl.isNullOrBlank() || !pcOnline) artUrl else ServerApi.imageProxy(artUrl)
+        }
+        val dataUrl = if (!rawFallback) proxyUrl else artUrl
         val request = remember(dataUrl, rawFallback) {
             if (dataUrl.isNullOrBlank()) null else ImageRequest.Builder(ctx)
                 .data(dataUrl)
                 .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36")
                 .apply {
-                    if (dataUrl != url && ServerApi.password().isNotBlank()) {
+                    if (dataUrl != artUrl && ServerApi.password().isNotBlank()) {
                         addHeader("X-Yingyin-Password", ServerApi.password())
                     }
                 }
-                .addHeader("Referer", runCatching { val u = java.net.URL(url ?: ""); "${u.protocol}://${u.host}/" }.getOrDefault(""))
+                .addHeader("Referer", runCatching {
+                    val u = java.net.URL(artUrl ?: "")
+                    "${u.protocol}://${u.host}/"
+                }.getOrDefault(""))
                 .build()
         }
         AsyncImage(
@@ -517,7 +531,7 @@ private fun CoverImage(
             contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize(),
             onError = {
-                if (!rawFallback && url != null && proxyUrl != url) rawFallback = true
+                if (!rawFallback && artUrl != null && proxyUrl != artUrl) rawFallback = true
             }
         )
     }
@@ -532,7 +546,7 @@ private fun RoundIconButtonV2(
 ) {
     Box(
         modifier
-            .size(38.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(Panel.copy(alpha = 0.86f))
             .border(1.dp, Stroke.copy(alpha = 0.8f), CircleShape)
@@ -556,7 +570,7 @@ private fun TopBarV2(onSearch: () -> Unit, onMe: () -> Unit) {
         RoundIconButtonV2(Icons.Outlined.Search, "搜索", onSearch, Modifier.padding(end = 9.dp))
         Box(
             Modifier
-                .size(38.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(Brush.linearGradient(listOf(Accent, Color(0xFFD94D66))))
                 .clickable(onClick = onMe),
@@ -583,7 +597,7 @@ private fun SectionTitleV2(
         Text(title, color = TextMain, fontFamily = Serif, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         if (count != null && count > 0) {
             Spacer(Modifier.width(7.dp))
-            Text("$count $unit", color = TextDim, fontSize = 10.sp, modifier = Modifier.padding(bottom = 2.dp))
+            Text("$count $unit", color = TextDim, fontSize = 12.sp, modifier = Modifier.padding(bottom = 2.dp))
         }
         Spacer(Modifier.weight(1f))
         if (onMore != null) {
@@ -594,7 +608,7 @@ private fun SectionTitleV2(
                     .padding(horizontal = 4.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("查看全部", color = TextSub, fontSize = 10.sp)
+                Text("查看全部", color = TextSub, fontSize = 12.sp)
                 Icon(Icons.Outlined.ChevronRight, null, tint = TextSub, modifier = Modifier.size(13.dp))
             }
         }
@@ -611,7 +625,7 @@ private fun BadgeV2(
     Text(
         text,
         color = color ?: if (accent) AccentSoft else TextSub,
-        fontSize = 9.sp,
+        fontSize = 11.sp,
         fontWeight = FontWeight.Medium,
         modifier = modifier
             .clip(RoundedCornerShape(5.dp))
@@ -647,7 +661,9 @@ private fun PosterCardV2(
                 url = item.pic,
                 name = item.name,
                 modifier = Modifier.fillMaxSize(),
-                fallbackSize = 20
+                fallbackSize = 20,
+                year = item.year,
+                hpic = item.hpic
             )
             Box(
                 Modifier
@@ -665,10 +681,10 @@ private fun PosterCardV2(
             }
             Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
                 if (item.score > 0) {
-                    Text("★ ${"%.1f".format(Locale.US, item.score)}", color = AccentSoft, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                    Text("★ ${"%.1f".format(Locale.US, item.score)}", color = AccentSoft, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
                 if (item.remarks.isNotBlank()) {
-                    Text(item.remarks, color = Color.White.copy(alpha = 0.85f), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(item.remarks, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -686,7 +702,7 @@ private fun PosterCardV2(
         Text(
             listOf(item.year, item.type).filter { it.isNotBlank() }.joinToString(" · "),
             color = TextDim,
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -712,7 +728,7 @@ private fun CategoryChipsV2(onCategory: (String, String) -> Unit) {
             ) {
                 Icon(info.icon, null, tint = info.accent, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(5.dp))
-                Text(info.title, color = TextSub, fontSize = 10.sp)
+                Text(info.title, color = TextSub, fontSize = 12.sp)
             }
         }
     }
@@ -771,7 +787,7 @@ fun HomeScreenV2(
             item {
                 Text(
                     "每天从片库里随机换一批 · 不按排行榜，专挑容易错过的片",
-                    color = TextDim, fontSize = 10.sp,
+                    color = TextDim, fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
                 )
             }
@@ -783,9 +799,9 @@ fun HomeScreenV2(
 
         item {
             Column(Modifier.fillMaxWidth().padding(top = 30.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("— 片源会变，好片不会 —", color = TextDim, fontSize = 10.sp, letterSpacing = 1.sp)
+                Text("— 片源会变，好片不会 —", color = TextDim, fontSize = 12.sp, letterSpacing = 1.sp)
                 Spacer(Modifier.height(6.dp))
-                Text("影视仓 · 你的私人片库", color = TextDim.copy(alpha = 0.7f), fontSize = 9.sp)
+                Text("影视仓 · 你的私人片库", color = TextDim.copy(alpha = 0.7f), fontSize = 11.sp)
             }
         }
     }
@@ -811,7 +827,7 @@ private fun ContinueCardV2(entry: WatchEntry, onOpen: () -> Unit) {
                 .clip(RoundedCornerShape(10.dp))
                 .background(CardBg)
         ) {
-            CoverImage(entry.item.pic, entry.item.name, Modifier.fillMaxSize(), fallbackSize = 22)
+            CoverImage(entry.item.pic, entry.item.name, Modifier.fillMaxSize(), fallbackSize = 22, year = entry.item.year, hpic = entry.item.hpic)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -820,7 +836,7 @@ private fun ContinueCardV2(entry: WatchEntry, onOpen: () -> Unit) {
             Text(
                 historySubV2(entry),
                 color = TextSub,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -945,7 +961,7 @@ fun SearchScreenV2(onOpen: (Item) -> Unit, onBack: () -> Unit) {
             ) {
                 Icon(Icons.Outlined.Close, "关闭搜索", tint = TextSub, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("取消", color = TextSub, fontSize = 10.sp)
+                Text("取消", color = TextSub, fontSize = 12.sp)
             }
         }
         Column(Modifier.padding(horizontal = 20.dp)) {
@@ -1002,7 +1018,7 @@ fun SearchScreenV2(onOpen: (Item) -> Unit, onBack: () -> Unit) {
                 Box(
                     Modifier.clip(RoundedCornerShape(9.dp)).background(Accent).clickable { doSearch() }.padding(horizontal = 11.dp, vertical = 6.dp)
                 ) {
-                    Text("搜索", color = Color(0xFF1B0B05), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("搜索", color = Color(0xFF1B0B05), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1105,7 +1121,7 @@ private fun SearchResultRowV2(item: Item, onOpen: (Item) -> Unit) {
         Box(
             Modifier.width(54.dp).height(76.dp).clip(RoundedCornerShape(9.dp)).background(CardBg)
         ) {
-            CoverImage(item.pic, item.name, Modifier.fillMaxSize(), fallbackSize = 20)
+            CoverImage(item.pic, item.name, Modifier.fillMaxSize(), fallbackSize = 20, year = item.year, hpic = item.hpic)
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
@@ -1114,7 +1130,7 @@ private fun SearchResultRowV2(item: Item, onOpen: (Item) -> Unit) {
             Text(
                 listOf(item.year, item.type, areaLabelV2(item.area)).filter { it.isNotBlank() }.joinToString(" · "),
                 color = TextSub,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1123,7 +1139,7 @@ private fun SearchResultRowV2(item: Item, onOpen: (Item) -> Unit) {
                 BadgeV2(if (item.srcs > 1) "多源" else "单源")
                 if (item.score > 0) {
                     Spacer(Modifier.width(6.dp))
-                    Text("★ ${"%.1f".format(Locale.US, item.score)}", color = AccentSoft, fontSize = 9.sp)
+                    Text("★ ${"%.1f".format(Locale.US, item.score)}", color = AccentSoft, fontSize = 11.sp)
                 }
             }
         }
@@ -1162,7 +1178,7 @@ fun CategoriesScreenV2(onCategory: (String, String) -> Unit, onBack: () -> Unit)
         ) {
             Text("分类", color = TextMain, fontFamily = Serif, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))
-            Text("${if (Repo.serverSourceCount > 0) Repo.serverSourceCount else Repo.sources.size} 个源 · 与网页端同款分类", color = TextDim, fontSize = 10.sp, letterSpacing = 0.3.sp)
+            Text("${if (Repo.serverSourceCount > 0) Repo.serverSourceCount else Repo.sources.size} 个源 · 与网页端同款分类", color = TextDim, fontSize = 12.sp, letterSpacing = 0.3.sp)
         }
         Column(Modifier.padding(horizontal = 20.dp)) {
             Text("按类型找片。", color = TextMain, fontFamily = Serif, fontSize = 34.sp, fontWeight = FontWeight.Bold)
@@ -1220,50 +1236,13 @@ private fun CategoryTileV2(info: CategoryInfoV2, count: Int, onClick: () -> Unit
         Spacer(Modifier.weight(1f))
         Text(info.title, color = TextMain, fontFamily = Serif, fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(2.dp))
-        Text(info.subtitle, color = TextSub, fontSize = 9.sp)
+        Text(info.subtitle, color = TextSub, fontSize = 11.sp)
     }
 }
 
 // ---------------------------------------------------------------------------
-// 单个分类
+// 分类筛选
 // ---------------------------------------------------------------------------
-
-@Composable
-fun CategoryScreenV2(
-    key: String,
-    title: String,
-    onOpen: (Item) -> Unit,
-    onBack: () -> Unit
-) {
-    val items = remember(key, Repo.homeItems.size) {
-        if (key == "all") Repo.homeItems.toList() else Repo.homeItems.filter { categoryKeyOf(it) == key }
-    }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            RoundIconButtonV2(Icons.Outlined.ArrowBack, "返回", onBack)
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(title, color = TextMain, fontFamily = Serif, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("${items.size} 部 · 全库", color = TextDim, fontSize = 9.sp)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 30.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(items) { item ->
-                PosterCardV2(item, modifier = Modifier.fillMaxWidth(), onClick = { onOpen(item) })
-            }
-        }
-    }
-}
 
 private val ALL_GENRES_V2 = listOf(
     "动作", "爱情", "剧情", "喜剧", "犯罪", "悬疑", "科幻", "奇幻", "恐怖", "惊悚",
@@ -1286,7 +1265,7 @@ private fun FilterRowV2(
         Text(
             label,
             color = TextDim,
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             modifier = Modifier.width(34.dp).padding(top = 8.dp)
         )
         FlowRow(
@@ -1314,7 +1293,7 @@ private fun FilterChipV2(text: String, active: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 11.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text, color = if (active) Color(0xFF1A0D08) else TextSub, fontSize = 9.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+        Text(text, color = if (active) Color(0xFF1A0D08) else TextSub, fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
     }
 }
 
@@ -1551,7 +1530,7 @@ fun CategoryScreenServerV2(
                     else if (error != null) error!!
                     else "${items.size} 部已加载${if (loadingMore) " · 后台补充中…" else ""} · ${alive}/${sources} 个源有回应",
                     color = if (error != null) Color(0xFFFF8A7A) else TextDim,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     maxLines = 2
                 )
             }
@@ -1577,7 +1556,7 @@ fun CategoryScreenServerV2(
                 },
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("筛选", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("筛选", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(9.dp))
             Text(
                 when {
@@ -1586,11 +1565,11 @@ fun CategoryScreenServerV2(
                     else -> activeFilter.joinToString(" / ")
                 },
                 color = if (pending) Accent else if (activeFilter.isEmpty()) TextDim else TextSub,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
-            Text(if (filtersOpen) "收起" else "展开", color = TextDim, fontSize = 9.sp)
+            Text(if (filtersOpen) "收起" else "展开", color = TextDim, fontSize = 11.sp)
         }
         if (filtersOpen && (facets.genres.isNotEmpty() || facets.areas.isNotEmpty() || facets.years.isNotEmpty())) {
             // 采集站的 facets 偶尔只回前几个；悬疑/科幻/奇幻/儿童这些必须能点到，
@@ -1604,7 +1583,7 @@ fun CategoryScreenServerV2(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("排序", color = TextDim, fontSize = 9.sp, modifier = Modifier.width(34.dp))
+                Text("排序", color = TextDim, fontSize = 11.sp, modifier = Modifier.width(34.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item { FilterChipV2("最新", dSort == "new") { dSort = "new" } }
                     item { FilterChipV2("评分 ↓", dSort == "score") { dSort = "score" } }
@@ -1625,7 +1604,7 @@ fun CategoryScreenServerV2(
                     Text(
                         if (pending) "应用筛选 · 立即刷新" else "筛选已应用",
                         color = if (pending) Color(0xFF0B0B0E) else TextDim,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1633,7 +1612,7 @@ fun CategoryScreenServerV2(
                 Text(
                     "重置",
                     color = TextSub,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .background(Color.White.copy(alpha = 0.05f))
@@ -1822,7 +1801,9 @@ fun DetailScreenV2(
                         url = shown.pic,
                         name = shown.name,
                         modifier = Modifier.fillMaxSize().alpha(0.26f),
-                        fallbackSize = 54
+                        fallbackSize = 54,
+                        year = shown.year,
+                        hpic = shown.hpic
                     )
                 }
                 Box(
@@ -1862,7 +1843,7 @@ fun DetailScreenV2(
                             .background(CardBg)
                             .border(1.dp, Stroke, RoundedCornerShape(14.dp))
                     ) {
-                        CoverImage(shown.pic, shown.name, Modifier.fillMaxSize(), fallbackSize = 34)
+                        CoverImage(shown.pic, shown.name, Modifier.fillMaxSize(), fallbackSize = 34, year = shown.year, hpic = shown.hpic)
                         if (shown.remarks.isNotBlank()) {
                             Box(
                                 Modifier.align(Alignment.BottomStart).fillMaxWidth()
@@ -1872,7 +1853,7 @@ fun DetailScreenV2(
                                 Text(
                                     shown.remarks.take(14),
                                     color = TextMain,
-                                    fontSize = 9.sp,
+                                    fontSize = 11.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1888,7 +1869,7 @@ fun DetailScreenV2(
                                 Text(
                                     "★ ${String.format(Locale.US, "%.1f", score)}",
                                     color = AccentSoft,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -1909,7 +1890,7 @@ fun DetailScreenV2(
                             Text(
                                 meta,
                                 color = TextSub,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
                                 lineHeight = 15.sp,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
@@ -1919,7 +1900,7 @@ fun DetailScreenV2(
                         Text(
                             if (lines.isNotEmpty()) "${lines.size} 条线路 · ${maxEpisodes} 集" else "线路整理中",
                             color = TextDim,
-                            fontSize = 9.sp
+                            fontSize = 11.sp
                         )
                     }
                 }
@@ -1969,13 +1950,13 @@ fun DetailScreenV2(
                         ) {
                             Text("播放线路", color = TextMain, fontFamily = Serif, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.width(7.dp))
-                            Text("${dLines.size} 条", color = TextDim, fontSize = 9.sp, modifier = Modifier.padding(bottom = 2.dp))
+                            Text("${dLines.size} 条", color = TextDim, fontSize = 11.sp, modifier = Modifier.padding(bottom = 2.dp))
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "当前：${lineLangV2(dLines[lineIdx]).ifBlank { "线路 ${lineIdx + 1}" }} · ${dLines[lineIdx].eps.size} 集",
                             color = AccentSoft,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -2023,7 +2004,7 @@ fun DetailScreenV2(
                                     Text(
                                         lineMeta,
                                         color = if (active) AccentSoft.copy(alpha = 0.8f) else TextDim,
-                                        fontSize = 8.sp,
+                                        fontSize = 11.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -2046,7 +2027,7 @@ fun DetailScreenV2(
                                     Text(
                                         if (descOpen) "收起" else "展开",
                                         color = AccentSoft,
-                                        fontSize = 10.sp,
+                                        fontSize = 12.sp,
                                         modifier = Modifier.clickable { descOpen = !descOpen }
                                     )
                                 }
@@ -2082,7 +2063,7 @@ fun DetailScreenV2(
                         ) {
                             infoRows.forEachIndexed { i, (k, v) ->
                                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-                                    Text(k, color = TextDim, fontSize = 10.sp, modifier = Modifier.width(44.dp))
+                                    Text(k, color = TextDim, fontSize = 12.sp, modifier = Modifier.width(44.dp))
                                     Text(
                                         v,
                                         color = TextSub,
@@ -2106,19 +2087,19 @@ fun DetailScreenV2(
                         ) {
                             Text("选集", color = TextMain, fontFamily = Serif, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.width(7.dp))
-                            Text("${eps.size} 集", color = TextDim, fontSize = 9.sp)
+                            Text("${eps.size} 集", color = TextDim, fontSize = 11.sp)
                             Spacer(Modifier.weight(1f))
                             if (eps.size > 60) {
                                 Text(
                                     if (showAllEpisodes) "收起" else "展开全部",
                                     color = AccentSoft,
-                                    fontSize = 10.sp,
+                                    fontSize = 12.sp,
                                     modifier = Modifier.clickable { showAllEpisodes = !showAllEpisodes }
                                 )
                             }
                         }
                         if (eps.isEmpty()) {
-                            Text("这条线路暂时没有选集，换一条线路试试", color = TextDim, fontSize = 10.sp)
+                            Text("这条线路暂时没有选集，换一条线路试试", color = TextDim, fontSize = 12.sp)
                         } else {
                             visibleEpisodes.chunked(4).forEachIndexed { rowIdx, row ->
                                 Row(
@@ -2144,7 +2125,7 @@ fun DetailScreenV2(
                                             Text(
                                                 episodeChipLabel(ep.name),
                                                 color = if (selected) AccentSoft else TextSub,
-                                                fontSize = 10.sp,
+                                                fontSize = 12.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -2182,7 +2163,7 @@ private fun DetailLoadingCardV2(
                 strokeWidth = 2.dp
             )
             Spacer(Modifier.height(10.dp))
-            Text("正在汇总线路，通常几秒", color = TextSub, fontSize = 10.sp)
+            Text("正在汇总线路，通常几秒", color = TextSub, fontSize = 12.sp)
         } else {
             Text(message ?: "线路加载失败", color = TextSub, fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
@@ -2216,7 +2197,7 @@ private fun DetailStatV2(value: String, label: String, modifier: Modifier = Modi
     ) {
         Text(value, color = TextMain, fontFamily = Serif, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(2.dp))
-        Text(label, color = TextDim, fontSize = 9.sp)
+        Text(label, color = TextDim, fontSize = 11.sp)
     }
 }
 
@@ -2278,10 +2259,16 @@ private fun MeScreenV2(
     val update = Repo.update
     var pcOnline by remember { mutableStateOf(ServerApi.isOnline()) }
     var pcNeedsPw by remember { mutableStateOf(ServerApi.authRequired) }
+    var pcChecking by remember { mutableStateOf(true) }
     var showPcLogin by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        pcOnline = ServerApi.probe(force = true)
-        pcNeedsPw = ServerApi.authRequired
+        // 不强制重探：成功结果有 5 分钟缓存；失败立即返回但界面先显示「检查中」而不是先闪一下未连接。
+        try {
+            pcOnline = ServerApi.probe(force = false)
+            pcNeedsPw = ServerApi.authRequired
+        } finally {
+            pcChecking = false
+        }
     }
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding().padding(bottom = 110.dp),
@@ -2294,7 +2281,7 @@ private fun MeScreenV2(
             ) {
                 Text("我的", color = TextMain, fontFamily = Serif, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                Text("本机资料", color = TextDim, fontSize = 9.sp, letterSpacing = 1.sp)
+                Text("本机片单", color = TextDim, fontSize = 11.sp, letterSpacing = 1.sp)
             }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
@@ -2308,9 +2295,9 @@ private fun MeScreenV2(
                 }
                 Spacer(Modifier.width(14.dp))
                 Column {
-                    Text("影视仓用户", color = TextMain, fontFamily = Serif, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text("本机用户", color = TextMain, fontFamily = Serif, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
-                    Text("${Repo.sources.size} 个源 · 手机直连片库", color = TextSub, fontSize = 10.sp)
+                    Text("${Repo.sourceCount()} 个源 · ${if (pcOnline) "电脑片库已连接" else "手机直连片库"}", color = TextSub, fontSize = 12.sp)
                 }
             }
         }
@@ -2319,7 +2306,7 @@ private fun MeScreenV2(
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MeStatV2("${favorites.size}", "收藏", Modifier.weight(1f))
                 MeStatV2("${history.size}", "看过", Modifier.weight(1f))
-                MeStatV2("${Repo.sources.size}", "片源", Modifier.weight(1f))
+                MeStatV2("${Repo.sourceCount()}", "片源", Modifier.weight(1f))
             }
         }
 
@@ -2351,7 +2338,7 @@ private fun MeScreenV2(
             }
         }
 
-        item { SectionTitleV2("播放源", count = Repo.sources.size, unit = "个") }
+        item { SectionTitleV2("播放源", count = Repo.sourceCount(), unit = "个") }
         item {
             Row(
                 Modifier
@@ -2364,7 +2351,7 @@ private fun MeScreenV2(
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        "${Repo.sources.size} 个源 · 手机直连片库",
+                        "${Repo.sourceCount()} 个源 · ${if (pcOnline) "电脑片库已连接" else "手机直连片库"}",
                         color = TextMain,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
@@ -2373,12 +2360,12 @@ private fun MeScreenV2(
                     Text(
                         "内置源只读；自定义源可添加、编辑、测试和删除。",
                         color = TextDim,
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         lineHeight = 14.sp
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                Text("管理", color = AccentSoft, fontSize = 10.sp)
+                Text("管理", color = AccentSoft, fontSize = 12.sp)
                 Icon(Icons.Outlined.ChevronRight, null, tint = TextDim, modifier = Modifier.size(17.dp))
             }
         }
@@ -2395,14 +2382,16 @@ private fun MeScreenV2(
                     icon = Icons.Outlined.Tv,
                     title = "PC 放映厅",
                     value = when {
+                        pcChecking -> "检查中…"
                         pcOnline -> "已连接"
                         pcNeedsPw -> "需要密码"
                         else -> "未连接"
                     },
                     hint = when {
-                        pcOnline -> "片库和线路优先从电脑来；连不上也能用手机自带的"
-                        pcNeedsPw -> "点这里输入电脑上的局域网密码"
-                        else -> "电脑上运行 start.bat，手机连同一个 Wi-Fi"
+                        pcChecking -> "正在确认电脑放映厅在不在线…"
+                        pcOnline -> "已连 ${ServerApi.currentBase().removePrefix("http://")} · 点这里改地址或换密码"
+                        pcNeedsPw -> "已连 ${ServerApi.currentBase().removePrefix("http://")} · 点这里输入电脑上的局域网密码"
+                        else -> "地址 ${ServerApi.currentBase().removePrefix("http://")} · 点这里连接或改地址"
                     },
                     onClick = { showPcLogin = true }
                 )
@@ -2418,7 +2407,7 @@ private fun MeScreenV2(
                 Column(Modifier.weight(1f)) {
                     Text("显示「私密」分类", color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.height(4.dp))
-                    Text("默认关闭。关闭时这类内容不出现在首页、分类页和搜索结果里；打开后分类页才多一个入口。", color = TextDim, fontSize = 9.sp, lineHeight = 14.sp)
+                    Text("默认关闭。关闭时这类内容不出现在首页、分类页和搜索结果里；打开后分类页才多一个入口。", color = TextDim, fontSize = 11.sp, lineHeight = 14.sp)
                 }
                 Spacer(Modifier.width(12.dp))
                 Switch(
@@ -2436,9 +2425,9 @@ private fun MeScreenV2(
 
         item {
             Column(Modifier.fillMaxWidth().padding(top = 26.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("影视仓 ${BuildConfig.VERSION_NAME} · 本地片库", color = TextDim, fontSize = 9.sp)
+                Text("影视仓 ${BuildConfig.VERSION_NAME} · 本地片库", color = TextDim, fontSize = 11.sp)
                 Spacer(Modifier.height(4.dp))
-                Text("不用账号、不上传、不刷积分", color = TextDim.copy(alpha = 0.7f), fontSize = 9.sp)
+                Text("片单只保存在本机；搜索时会把片名发给各片源站", color = TextDim.copy(alpha = 0.7f), fontSize = 11.sp)
             }
         }
     }
@@ -2463,6 +2452,7 @@ private fun PcLoginDialogV2(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var pw by remember { mutableStateOf(ServerApi.password()) }
+    var pcAddr by remember { mutableStateOf(ServerApi.currentBase()) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
     AlertDialog(
@@ -2474,12 +2464,21 @@ private fun PcLoginDialogV2(
         text = {
             Column {
                 Text(
-                    "电脑上先运行 start.bat，手机连同一个 Wi-Fi。密码在电脑的 data/密码.txt 里。",
+                    "电脑上先运行 start.bat，手机连同一个 Wi-Fi。密码在电脑的 data/密码.txt 里。地址默认 192.168.5.4:8899，换了电脑就在这里改。",
                     color = TextSub,
                     fontSize = 12.sp,
                     lineHeight = 18.sp
                 )
                 Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = pcAddr,
+                    onValueChange = { pcAddr = it; msg = "" },
+                    label = { Text("电脑地址（IP:端口）") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = pw,
                     onValueChange = { pw = it; msg = "" },
@@ -2502,10 +2501,15 @@ private fun PcLoginDialogV2(
                     scope.launch {
                         busy = true
                         msg = ""
+                        if (!ServerApi.setBase(ctx, pcAddr)) {
+                            busy = false
+                            msg = "地址格式不对，例：192.168.5.4:8899"
+                            return@launch
+                        }
                         val ok = ServerApi.login(ctx, pw)
                         busy = false
                         if (ok) onSuccess()
-                        else msg = if (ServerApi.authRequired) "密码不对，再试一次" else "连不上：电脑没开，或不在同一个 Wi-Fi"
+                        else msg = if (ServerApi.authRequired) "密码不对，再试一次" else "连不上：电脑没开，地址不对，或不在同一个 Wi-Fi"
                     }
                 }
             ) { Text(if (busy) "连接中…" else "连接") }
@@ -2539,10 +2543,10 @@ private fun MeEntryRowV2(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.width(7.dp))
-                Text(value, color = TextSub, fontSize = 10.sp)
+                Text(value, color = TextSub, fontSize = 12.sp)
             }
             Spacer(Modifier.height(3.dp))
-            Text(hint, color = TextDim, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(hint, color = TextDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Icons.Outlined.ChevronRight, null, tint = TextDim, modifier = Modifier.size(18.dp))
     }
@@ -2554,11 +2558,27 @@ private fun HistoryScreenV2(
     onResume: (WatchEntry) -> Unit
 ) {
     val history = Library.visibleHistory
+    var confirmClear by remember { mutableStateOf(false) }
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(bottom = 40.dp)
     ) {
         item { SubPageBarV2("最近观看", if (history.isEmpty()) "还没有观看记录" else "${history.size} 部 · 按最近看的排", onBack) }
+        if (history.isNotEmpty()) {
+            item {
+                Text(
+                    "清空全部观看记录",
+                    color = TextSub,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { confirmClear = true }
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                )
+            }
+        }
         if (history.isEmpty()) {
             item { MeEmptyV2("还没有观看记录", "点开一部片，播放记录会留在这里") }
         } else {
@@ -2566,6 +2586,19 @@ private fun HistoryScreenV2(
                 WatchRowV2(entry.item, historySubV2(entry), onDelete = { Library.removeHistory(entry) }) { onResume(entry) }
             }
         }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("清空全部观看记录？") },
+            text = { Text("只删除这台手机上的观看记录和进度，不影响收藏。") },
+            confirmButton = {
+                TextButton(onClick = { Library.clearHistory(); confirmClear = false }) { Text("清空") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("取消") }
+            }
+        )
     }
 }
 
@@ -2601,7 +2634,7 @@ private fun SubPageBarV2(title: String, subtitle: String, onBack: () -> Unit) {
         Column {
             Text(title, color = TextMain, fontFamily = Serif, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(2.dp))
-            Text(subtitle, color = TextDim, fontSize = 9.sp)
+            Text(subtitle, color = TextDim, fontSize = 11.sp)
         }
     }
 }
@@ -2627,7 +2660,7 @@ private fun UpdateDialogV2(info: UpdateInfo, onDismiss: () -> Unit) {
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("发现新版本", color = AccentSoft, fontSize = 10.sp, letterSpacing = 1.4.sp)
+                    Text("发现新版本", color = AccentSoft, fontSize = 12.sp, letterSpacing = 1.4.sp)
                     Spacer(Modifier.height(3.dp))
                     Text(
                         "影视仓 ${info.versionName}",
@@ -2646,7 +2679,7 @@ private fun UpdateDialogV2(info: UpdateInfo, onDismiss: () -> Unit) {
                 lineHeight = 19.sp
             )
             Spacer(Modifier.height(12.dp))
-            Text("下载后覆盖安装即可，收藏和观看记录会保留。", color = TextDim, fontSize = 10.sp, lineHeight = 16.sp)
+            Text("下载后覆盖安装即可，收藏和观看记录会保留。", color = TextDim, fontSize = 12.sp, lineHeight = 16.sp)
             Spacer(Modifier.height(20.dp))
             Row(
                 Modifier.fillMaxWidth(),
@@ -2704,7 +2737,7 @@ private fun UpdateCardV2(info: UpdateInfo) {
         Column(Modifier.weight(1f)) {
             Text("发现新版本 ${info.versionName}", color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(3.dp))
-            Text("点这里下载覆盖安装，记录会保留", color = TextSub, fontSize = 9.sp)
+            Text("点这里下载覆盖安装，记录会保留", color = TextSub, fontSize = 11.sp)
         }
         Icon(Icons.Outlined.ChevronRight, null, tint = AccentSoft, modifier = Modifier.size(17.dp))
     }
@@ -2727,7 +2760,7 @@ private fun MeStatV2(value: String, label: String, modifier: Modifier = Modifier
     ) {
         Text(value, color = TextMain, fontFamily = Serif, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(3.dp))
-        Text(label, color = TextDim, fontSize = 9.sp)
+        Text(label, color = TextDim, fontSize = 11.sp)
     }
 }
 
@@ -2736,7 +2769,7 @@ private fun MeEmptyV2(title: String, sub: String) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         Text(title, color = TextSub, fontSize = 11.sp)
         Spacer(Modifier.height(3.dp))
-        Text(sub, color = TextDim, fontSize = 9.sp)
+        Text(sub, color = TextDim, fontSize = 11.sp)
     }
 }
 
@@ -2748,13 +2781,13 @@ private fun WatchRowV2(item: Item, sub: String, onDelete: (() -> Unit)? = null, 
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.width(48.dp).height(67.dp).clip(RoundedCornerShape(8.dp)).background(CardBg)) {
-            CoverImage(item.pic, item.name, Modifier.fillMaxSize(), fallbackSize = 20)
+            CoverImage(item.pic, item.name, Modifier.fillMaxSize(), fallbackSize = 20, year = item.year, hpic = item.hpic)
         }
         Spacer(Modifier.width(11.dp))
         Column(Modifier.weight(1f)) {
             Text(item.name, color = TextMain, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            Text(sub, color = TextSub, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, color = TextSub, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onDelete != null) {
             Box(

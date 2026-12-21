@@ -18,8 +18,8 @@ android {
         applicationId = "app.yingyin.player"
         minSdk = 21
         targetSdk = 34
-        versionCode = 24
-        versionName = "0.3.19"
+        versionCode = 26
+        versionName = "0.3.21"
         // 订阅地址按顺序回退：GitHub Pages → jsDelivr 镜像 → raw.githubusercontent
         buildConfigField(
             "String", "SUB_URLS",
@@ -44,7 +44,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = if (ksProps.isNotEmpty()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -87,4 +88,6 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.4.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    testImplementation("junit:junit:4.13.2")
 }

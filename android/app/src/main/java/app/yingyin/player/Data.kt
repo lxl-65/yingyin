@@ -56,6 +56,8 @@ data class Item(
     val sid: String,
     val name: String,
     val pic: String = "",
+    /** 服务器查到的 TMDB 高清海报（卡片 w500 / 详情 w1280）；空串表示没有，用 pic。 */
+    val hpic: String = "",
     val year: String = "",
     val remarks: String = "",
     val type: String = "",
@@ -107,7 +109,7 @@ fun looksMedia(url: String): Boolean {
 }
 
 /**
- * 内置种子源：和 docs/sub.json 同一套 21 个源（2026-11-23 从 PC 端 22 源清单里去掉只能本机跑的小鸡）。
+ * 内置种子源：26 个采集源（2026-12-21 在原来 21 源上补了 ffzytv/juliang/wujin/yyzytv/taopian；小鸡是本地源，不在这份清单里）。
  * 订阅拉取成功会用远程清单覆盖；拉取失败也至少能用这一份离线清单。
  */
 val SEED: List<Source> = listOf(
@@ -131,13 +133,18 @@ val SEED: List<Source> = listOf(
     Source("s17", "虎牙资源", "https://huyazy.net/api.php/provide/vod", mapOf("series" to "1", "movie" to "2", "doc" to "16", "anime" to "17", "variety" to "27", "short" to "30"), 0, "1:series,2:movie,3:series,4:series,5:series,6:series,7:series,9:movie,10:movie,11:movie,12:movie,13:movie,14:movie,15:movie,16:doc,17:anime,20:series,23:anime,24:anime,25:anime,26:anime,27:variety,28:series,30:short,38:variety,39:variety,40:variety,41:variety,42:short,43:short,44:short,45:short,46:short,47:short,48:short,50:short"),
     Source("s18", "速播资源", "https://subocj.com/api.php/provide/vod", mapOf("movie" to "1", "series" to "2", "anime" to "3", "variety" to "4", "doc" to "5", "short" to "27"), 19915, "1:movie,2:series,3:anime,4:variety,5:doc,6:movie,7:movie,8:movie,9:movie,10:movie,11:movie,12:movie,13:anime,14:series,15:series,16:series,17:series,18:series,20:series,21:series,24:anime,25:anime,26:anime,27:short,33:variety,34:variety,35:variety,36:variety,37:short,38:short,39:short,40:short,41:short,42:short,43:short,45:short"),
     Source("s19", "优酷资源", "https://api.ukuapi88.com/api.php/provide/vod", mapOf("movie" to "1", "series" to "2", "variety" to "3", "anime" to "4", "doc" to "24", "short" to "32"), 0, "1:movie,2:series,3:variety,4:anime,6:movie,7:movie,8:movie,9:movie,10:movie,11:movie,12:movie,13:series,14:series,15:series,16:series,20:anime,21:series,22:series,23:series,24:doc,32:short,33:movie,34:movie"),
-    Source("s20", "豪虎资源", "https://haohuazy.com/api.php/provide/vod", mapOf("series" to "1", "movie" to "2", "doc" to "16", "anime" to "17", "variety" to "27", "short" to "38"), 0, "1:series,2:movie,3:series,4:series,5:series,6:series,7:series,9:movie,10:movie,11:movie,12:movie,13:movie,14:movie,15:movie,16:doc,17:anime,20:series,23:anime,24:anime,25:anime,26:anime,27:variety,28:series,30:variety,31:variety,32:variety,33:variety,34:movie,35:movie,36:movie,37:movie,38:short,45:short,46:short,47:short,48:short,49:short,50:short,51:short,53:short")
+    Source("s20", "豪虎资源", "https://haohuazy.com/api.php/provide/vod", mapOf("series" to "1", "movie" to "2", "doc" to "16", "anime" to "17", "variety" to "27", "short" to "38"), 0, "1:series,2:movie,3:series,4:series,5:series,6:series,7:series,9:movie,10:movie,11:movie,12:movie,13:movie,14:movie,15:movie,16:doc,17:anime,20:series,23:anime,24:anime,25:anime,26:anime,27:variety,28:series,30:variety,31:variety,32:variety,33:variety,34:movie,35:movie,36:movie,37:movie,38:short,45:short,46:short,47:short,48:short,49:short,50:short,51:short,53:short"),
+    Source("ffzytv", "ffzy.tv", "http://ffzy.tv/api.php/provide/vod", mapOf("movie" to "1", "series" to "2", "variety" to "3", "anime" to "4", "short" to "36"), 0, "1:movie,2:series,3:variety,4:anime,6:movie,7:movie,8:movie,9:movie,10:movie,11:movie,12:movie,13:series,14:series,15:series,16:series,20:movie,21:series,22:series,23:series,24:series,25:variety,26:variety,27:variety,28:variety,29:anime,30:anime,31:anime,32:anime,33:anime,34:movie,36:short"),
+    Source("juliang", "api.juliang.live", "https://api.juliang.live/api/provide/vod", mapOf("movie" to "1", "series" to "2", "anime" to "3", "variety" to "4", "short" to "5", "doc" to "115"), 0, "1:movie,2:series,3:anime,4:variety,5:short,6:,7:,101:movie,102:movie,103:movie,104:movie,105:movie,106:movie,107:movie,108:movie,109:movie,110:movie,111:movie,112:movie,113:movie,114:movie,115:doc,116:anime,117:movie,118:movie,119:movie,120:movie,190:movie,121:,122:movie,199:movie,191:,192:movie,201:series,202:series,203:series,204:series,205:series,206:series,207:series,299:series,208:doc,301:anime,302:anime,303:anime,304:anime,305:anime,306:anime,307:series,399:anime,401:variety,402:variety,403:variety,404:variety,405:variety,406:variety,407:,499:variety,501:short,502:short,503:short,504:short,505:short,506:series,599:short,590:short,601:,602:,603:,604:,605:,701:series"),
+    Source("wujin", "api.wujinapi.com", "https://api.wujinapi.com/api.php/provide/vod", mapOf("movie" to "1", "series" to "2", "variety" to "3", "anime" to "4", "doc" to "21", "short" to "41"), 0, "1:movie,2:series,3:variety,4:anime,5:,6:movie,7:movie,8:movie,9:movie,10:movie,11:movie,12:movie,13:series,14:series,15:series,16:series,17:,18:,20:movie,21:doc,22:series,23:series,24:series,25:variety,26:variety,27:variety,28:variety,29:anime,30:anime,31:anime,32:movie,33:anime,34:movie,35:movie,36:movie,37:series,38:,39:,40:,41:short,42:anime,43:anime,44:,45:,46:movie,47:,48:,49:,50:,51:,52:,53:anime,54:,55:series,56:,57:,58:,59:,60:movie,61:series,62:short,63:series,64:"),
+    Source("yyzytv", "api.yyzy-tv.vip", "https://api.yyzy-tv.vip/inc/api_mac10_all.php", mapOf("movie" to "1", "series" to "2", "variety" to "3", "anime" to "4", "short" to "83"), 0, "1:movie,2:series,3:variety,4:anime,5:movie,6:movie,7:movie,8:movie,9:movie,10:movie,11:movie,12:series,13:series,14:series,15:series,16:series,17:series,18:series,19:,20:movie,41:anime,54:series,61:movie,62:variety,63:variety,64:variety,65:variety,66:anime,67:anime,68:anime,69:anime,70:anime,78:,79:,80:,81:,83:short,94:,95:series,96:,97:series,98:,99:,100:,101:,102:,103:,104:,105:,106:,107:series,108:,109:,110:,111:,112:,113:,114:,115:,116:,117:series,118:series"),
+    Source("taopian", "taopianapi.com", "https://taopianapi.com/cjapi/mc/vod/json.html", mapOf("anime" to "16515072", "variety" to "16449536", "series" to "16318464", "movie" to "15400960", "doc" to "1179648"), 0, "16515072:anime,16449536:variety,16384000:variety,16318464:series,16252928:variety,16187392:variety,16121856:series,16056320:variety,15990784:anime,15925248:anime,15859712:anime,15794176:series,15728640:series,15663104:series,15597568:series,15532032:series,15400960:movie,15335424:movie,15269888:movie,15204352:series,15138816:movie,15073280:anime,15007744:movie,14942208:movie,14876672:movie,14811136:movie,14614528:movie,14548992:movie,8388608:movie,1179648:doc"),
 )
 private const val UA =
     "Mozilla/5.0 (Linux; Android 11; M2007J3SC) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
 
 /** 家里那台跑 8899 的 PC。只在家用同 Wi-Fi 时尝试；不可达就静默跳过，不拖慢 12 条 API 源。 */
-private const val XJ_BASE = SERVER_BASE   // 以前硬编码 192.168.5.2（那台没有服务），每部片白等 3 秒
+private val XJ_BASE: String get() = SERVER_BASE   // 以前硬编码 192.168.5.2（那台没有服务），每部片白等 3 秒
 
 fun norm(s: String): String =
     s.replace(Regex("[\\s·:：!！?？,，.。'’\"“”()（）\\[\\]【】《》\\-—_/\\\\|]"), "").lowercase()
@@ -159,7 +166,9 @@ fun langOf(name: String): String = when {
     else -> ""
 }
 
-fun itemKey(item: Item): String = norm(baseTitle(item.name)) + "|" + item.year.take(4)
+/** 片名 + 年份 + 粗分类。只留片名+年份会把《三体》剧版/动画版这类同名同年作品并成一张卡。 */
+fun itemKey(item: Item): String =
+    norm(baseTitle(item.name)) + "|" + item.year.take(4) + "|" + categoryKeyOf(item)
 
 /**
  * 列表层把同片不同语种并成一张卡：
@@ -352,7 +361,7 @@ object Repo {
     var serverSourceCount by androidx.compose.runtime.mutableStateOf(0)
         private set
 
-    /** 界面上统一用这个数：连上 PC 时以服务端 22 源为准，离线才显示手机内置 21 源。 */
+    /** 界面上统一用这个数：连上 PC 时以服务端 27 源为准，离线才显示手机内置 26 源。 */
     fun sourceCount(): Int = if (serverSourceCount > 0) serverSourceCount else sources.size
     var serverFeed by androidx.compose.runtime.mutableStateOf<List<Item>>(emptyList())
         private set
@@ -655,7 +664,7 @@ object Repo {
             val raw = text(u) ?: continue
             val list = parseSub(raw) ?: continue
             if (list.isNotEmpty()) {
-                // 远程订阅可能还是旧版 12 源；内置 21 源不能被它缩回去。
+                // 远程订阅可能还是旧版；内置 26 源不能被它缩回去。
                 // 以 API 去重，远程的同名源优先（带 cats / ms），其余保留内置源。
                 val merged = LinkedHashMap<String, Source>()
                 SEED.forEach { merged[it.api.trim().trimEnd('/').lowercase()] = it }
@@ -775,23 +784,26 @@ object Repo {
         val src = sources
         val acc = java.util.Collections.synchronizedList(mutableListOf<Item>())
         homeLoading = true
-        val jobs = src.map { s ->
-            async(Dispatchers.IO) {
-                // 首页一次多拉几页，避免只显示每个源第一页的 100 多部
-                val part = ArrayList<Item>()
-                for (pg in 1..HOME_PAGES) {
-                    val page = Cms.parseList(text(Cms.url(s.api, t = t, pg = pg)) ?: "", s.key)
-                    if (page.isEmpty()) break
-                    part.addAll(page)
-                }
-                if (part.isNotEmpty()) {
-                    acc.addAll(part)
-                    homeItems = merge(acc.toList()).filter { Library.showPrivate || !isPrivateItem(it) }   // 有多少先显示多少
+        try {
+            val jobs = src.map { s ->
+                async(Dispatchers.IO) {
+                    // 首页一次多拉几页，避免只显示每个源第一页的 100 多部
+                    val part = ArrayList<Item>()
+                    for (pg in 1..HOME_PAGES) {
+                        val page = Cms.parseList(text(Cms.url(s.api, t = t, pg = pg)) ?: "", s.key)
+                        if (page.isEmpty()) break
+                        part.addAll(page)
+                    }
+                    if (part.isNotEmpty()) {
+                        acc.addAll(part)
+                        homeItems = merge(acc.toList()).filter { Library.showPrivate || !isPrivateItem(it) }   // 有多少先显示多少
+                    }
                 }
             }
+            jobs.awaitAll()
+        } finally {
+            homeLoading = false
         }
-        jobs.awaitAll()
-        homeLoading = false
         // PC 放映厅已经先返回时，本地旧结果不再覆盖它。
         if (serverHomeReady) return@coroutineScope homeItems
         val all = merge(acc.toList())
@@ -819,33 +831,36 @@ object Repo {
         merge(acc.toList()).filter { Library.showPrivate || !isPrivateItem(it) }
     }
 
-    /** 分类/首页的“加载更多”：每次再向 12 个源要 4 页，去重后追加。 */
+    /** 分类/首页的“加载更多”：每次再向各源要 2 页（从 4 页降下来，请求量砍半），去重后追加。 */
     suspend fun loadMore(): Int = coroutineScope {
         if (loadingMore || homeLoading) return@coroutineScope 0
         loadingMore = true
-        val start = nextHomePage
-        val end = start + 3
-        nextHomePage = end + 1
-        val src = sources
-        val acc = java.util.Collections.synchronizedList(mutableListOf<Item>())
-        val jobs = src.map { s ->
-            async(Dispatchers.IO) {
-                for (pg in start..end) {
-                    val page = Cms.parseList(text(Cms.url(s.api, pg = pg)) ?: "", s.key)
-                    if (page.isEmpty()) break
-                    acc.addAll(page)
+        try {
+            val start = nextHomePage
+            val end = start + 1
+            nextHomePage = end + 1
+            val src = sources
+            val acc = java.util.Collections.synchronizedList(mutableListOf<Item>())
+            val jobs = src.map { s ->
+                async(Dispatchers.IO) {
+                    for (pg in start..end) {
+                        val page = Cms.parseList(text(Cms.url(s.api, pg = pg)) ?: "", s.key)
+                        if (page.isEmpty()) break
+                        acc.addAll(page)
+                    }
                 }
             }
+            jobs.awaitAll()
+            val before = homeItems.size
+            val merged = merge(homeItems + acc.toList())
+            homeItems = merged
+            homeCache = merged
+            homeCacheAt = System.currentTimeMillis()
+            cacheCtx?.let { saveCache(it, merged) }
+            (merged.size - before).coerceAtLeast(0)
+        } finally {
+            loadingMore = false
         }
-        jobs.awaitAll()
-        val before = homeItems.size
-        val merged = merge(homeItems + acc.toList())
-        homeItems = merged
-        homeCache = merged
-        homeCacheAt = System.currentTimeMillis()
-        cacheCtx?.let { saveCache(it, merged) }
-        loadingMore = false
-        (merged.size - before).coerceAtLeast(0)
     }
 
     /* ---------------- 搜索：先回来的源先显示，慢源不拖整页 ---------------- */
@@ -879,7 +894,7 @@ object Repo {
      * 本地全源搜索。
      *
      * 不依赖家里的电脑。每个源独立超时，谁先回来谁先通过 onPartial 交给界面；
-     * 同一个关键词 10 分钟内直接复用，不再打 21 个源。
+     * 同一个关键词 10 分钟内直接复用，不再打 26 个源。
      */
     suspend fun search(wd: String, onPartial: (List<Item>) -> Unit = {}): List<Item> {
         val q = wd.trim()
@@ -887,8 +902,8 @@ object Repo {
         val key = norm(q)
         cachedSearch(key)?.let { return it }
 
-        // 电脑在线时优先用 PC 的 /api/search：搜的是 22 个源，结果和网页端一致，
-        // 也顺带把顶栏“一次搜 N 个源”校准到服务端数量；连不上再退回手机 21 源。
+        // 电脑在线时优先用 PC 的 /api/search：搜的是 27 个源，结果和网页端一致，
+        // 也顺带把顶栏“一次搜 N 个源”校准到服务端数量；连不上再退回手机 26 源。
         if (ServerApi.probe()) {
             ServerApi.sourceCount().takeIf { it > 0 }?.let { serverSourceCount = it }
             ServerApi.search(q)?.takeIf { it.isNotEmpty() }?.let {

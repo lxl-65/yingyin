@@ -81,7 +81,7 @@ fun SourcesScreenV2(onBack: () -> Unit) {
                 Spacer(Modifier.width(2.dp))
                 Column(Modifier.weight(1f)) {
                     Text("播放源", color = TextMain, fontFamily = Serif, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text("内置源只读，自定义源可改", color = TextDim, fontSize = 9.sp)
+                    Text("内置源只读，自定义源可改", color = TextDim, fontSize = 11.sp)
                 }
             }
         }
@@ -112,7 +112,7 @@ fun SourcesScreenV2(onBack: () -> Unit) {
                 Spacer(Modifier.width(7.dp))
                 Text("添加自定义片源", color = Color(0xFF1B0B05), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                Text("Apple CMS 接口", color = Color(0xFF1B0B05).copy(alpha = 0.72f), fontSize = 9.sp)
+                Text("Apple CMS 接口", color = Color(0xFF1B0B05).copy(alpha = 0.72f), fontSize = 11.sp)
             }
         }
 
@@ -120,7 +120,7 @@ fun SourcesScreenV2(onBack: () -> Unit) {
             Text(
                 "点任意一行查看详情、测试连接；自定义源还能编辑或删除。",
                 color = TextDim,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 lineHeight = 14.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
             )
@@ -134,7 +134,7 @@ fun SourcesScreenV2(onBack: () -> Unit) {
             Text(
                 "说明：这里只管理 App 使用的片库地址，不能修改片源站自己的影片内容。内置源会随着订阅地址更新；你自己加的源不会被订阅覆盖。",
                 color = TextDim.copy(alpha = 0.82f),
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 lineHeight = 15.sp,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
             )
@@ -179,13 +179,13 @@ private fun SourceRowV2(source: Source, onClick: () -> Unit) {
             Text(
                 source.api,
                 color = TextDim,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             if (source.ms > 0) {
                 Spacer(Modifier.height(2.dp))
-                Text("上次响应 ${source.ms}ms", color = TextDim.copy(alpha = 0.7f), fontSize = 8.sp)
+                Text("上次响应 ${source.ms}ms", color = TextDim.copy(alpha = 0.7f), fontSize = 11.sp)
             }
         }
         Icon(Icons.Outlined.ChevronRight, null, tint = TextDim, modifier = Modifier.size(17.dp))
@@ -225,7 +225,7 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
             Text(
                 if (editable) "填 Apple CMS 的采集接口；保存后会在搜索、分类和详情里参与。" else "内置源随订阅更新，不能在 App 里修改。",
                 color = TextDim,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
                 lineHeight = 14.sp
             )
             Spacer(Modifier.height(16.dp))
@@ -241,7 +241,7 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
                 Text(source?.name.orEmpty(), color = TextMain, fontSize = 12.sp)
                 Spacer(Modifier.height(12.dp))
                 SourceFieldLabel("接口地址")
-                Text(source?.api.orEmpty(), color = TextSub, fontSize = 10.sp, lineHeight = 15.sp)
+                Text(source?.api.orEmpty(), color = TextSub, fontSize = 12.sp, lineHeight = 15.sp)
             }
 
             Spacer(Modifier.height(12.dp))
@@ -273,7 +273,7 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
                     if (testing) {
                         CircularProgressIndicator(color = Accent, modifier = Modifier.size(13.dp), strokeWidth = 1.5.dp)
                     } else {
-                        Text("测试连接", color = AccentSoft, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                        Text("测试连接", color = AccentSoft, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
                 }
                 Spacer(Modifier.width(10.dp))
@@ -281,7 +281,7 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
                     Text(
                         it,
                         color = if (testOk) Mint else Color(0xFFE28A75),
-                        fontSize = 9.sp,
+                        fontSize = 11.sp,
                         lineHeight = 14.sp,
                         modifier = Modifier.weight(1f)
                     )
@@ -290,7 +290,7 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
 
             error?.let {
                 Spacer(Modifier.height(9.dp))
-                Text(it, color = Color(0xFFE28A75), fontSize = 9.sp, lineHeight = 14.sp)
+                Text(it, color = Color(0xFFE28A75), fontSize = 11.sp, lineHeight = 14.sp)
             }
 
             Spacer(Modifier.height(20.dp))
@@ -299,7 +299,7 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
                     Text(
                         if (confirmDelete) "确认删除" else "删除这个源",
                         color = if (confirmDelete) Color(0xFFE28A75) else TextDim,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         modifier = Modifier.clickable {
                             if (confirmDelete) {
                                 Repo.removeCustomSource(source.key)
@@ -314,7 +314,7 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
                         Text(
                             "取消",
                             color = TextSub,
-                            fontSize = 10.sp,
+                            fontSize = 12.sp,
                             modifier = Modifier.clickable { confirmDelete = false }
                         )
                     }
@@ -353,7 +353,7 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
 
 @Composable
 private fun SourceFieldLabel(text: String) {
-    Text(text, color = TextDim, fontSize = 9.sp, letterSpacing = 0.5.sp)
+    Text(text, color = TextDim, fontSize = 11.sp, letterSpacing = 0.5.sp)
     Spacer(Modifier.height(5.dp))
 }
 
@@ -368,7 +368,7 @@ private fun SourceTextField(value: String, onValueChange: (String) -> Unit, hint
             .padding(horizontal = 11.dp, vertical = 10.dp)
     ) {
         if (value.isBlank()) {
-            Text(hint, color = TextDim.copy(alpha = 0.62f), fontSize = 10.sp)
+            Text(hint, color = TextDim.copy(alpha = 0.62f), fontSize = 12.sp)
         }
         BasicTextField(
             value = value,
@@ -386,7 +386,7 @@ private fun SourceBadge(text: String) {
     Text(
         text,
         color = if (text == "自定义") AccentSoft else TextSub,
-        fontSize = 8.sp,
+        fontSize = 11.sp,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
             .background(if (text == "自定义") Accent.copy(alpha = 0.15f) else Panel)
@@ -406,7 +406,7 @@ private fun SourceStat(value: String, label: String, modifier: Modifier = Modifi
     ) {
         Text(value, color = TextMain, fontFamily = Serif, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(2.dp))
-        Text(label, color = TextDim, fontSize = 9.sp)
+        Text(label, color = TextDim, fontSize = 11.sp)
     }
 }
 

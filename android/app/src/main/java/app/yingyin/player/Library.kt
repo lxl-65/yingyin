@@ -49,30 +49,35 @@ object Library {
         showPrivate = sp.getBoolean("showPrivate", false)
     }
 
+    /** 收藏/历史必须用「片名 + 年份 + 来源 + 源内 id」认人。
+     *  只用片名会把同名同年的两部片合成一部，删一个连另一个也没了。 */
+    fun identity(item: Item): String =
+        listOf(norm(baseTitle(item.name)), item.year.take(4), item.sid, item.id).joinToString("|")
+
     fun isFavorite(item: Item): Boolean =
-        favorites.any { norm(it.name) == norm(item.name) }
+        favorites.any { identity(it) == identity(item) }
 
     fun toggleFavorite(item: Item) {
         favorites = if (isFavorite(item)) {
-            favorites.filterNot { norm(it.name) == norm(item.name) }
+            favorites.filterNot { identity(it) == identity(item) }
         } else {
-            listOf(item.copy()) + favorites.filterNot { norm(it.name) == norm(item.name) }
+            listOf(item.copy()) + favorites.filterNot { identity(it) == identity(item) }
         }
         persist()
     }
 
     fun removeFavorite(item: Item) {
-        favorites = favorites.filterNot { norm(it.name) == norm(item.name) }
+        favorites = favorites.filterNot { identity(it) == identity(item) }
         persist()
     }
 
     fun removeHistory(entry: WatchEntry) {
-        history = history.filterNot { norm(it.item.name) == norm(entry.item.name) }
+        history = history.filterNot { identity(it.item) == identity(entry.item) }
         persist()
     }
 
     fun record(item: Item, lineName: String, epIdx: Int, epName: String) {
-        val old = history.firstOrNull { norm(it.item.name) == norm(item.name) }
+        val old = history.firstOrNull { identity(it.item) == identity(item) }
         // 从“最近观看”回到同一集时，record 不能把已有进度清零；
         // 换集才从 0 开始，和播放器的 startMs 逻辑保持一致。
         val keepProgress = old != null && old.epIdx == epIdx
@@ -85,13 +90,13 @@ object Library {
             positionMs = if (keepProgress) old!!.positionMs else 0L,
             durationMs = if (keepProgress) old!!.durationMs else 0L
         )
-        history = (listOf(entry) + history.filterNot { norm(it.item.name) == norm(item.name) })
+        history = (listOf(entry) + history.filterNot { identity(it.item) == identity(item) })
             .take(30)
         persist()
     }
 
     fun updateProgress(item: Item, positionMs: Long, durationMs: Long) {
-        val idx = history.indexOfFirst { norm(it.item.name) == norm(item.name) }
+        val idx = history.indexOfFirst { identity(it.item) == identity(item) }
         if (idx < 0) return
         val old = history[idx]
         history = history.toMutableList().also {

@@ -3,9 +3,11 @@ package app.yingyin.player
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.pm.ActivityInfo
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -159,8 +161,11 @@ fun PlayerScreen(
 
     DisposableEffect(Unit) {
         val act = ctx.activityOrNull()
-        val old = act?.requestedOrientation
-        act?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            // 切后台/锁屏时主动暂停，避免外放声音跟着进另一个 App。
+            if (event == Lifecycle.Event.ON_STOP) exo.pause()
+        }
+        (act as? ComponentActivity)?.lifecycle?.addObserver(lifecycleObserver)
         view.keepScreenOn = true
         onDispose {
             // 返回前补一次进度，短于 5 秒的观看也不至于完全丢位置。
@@ -168,8 +173,8 @@ fun PlayerScreen(
             val dur = exo.duration
             if (pos > 0L && dur > 0L) onProgress(pos, dur)
             view.keepScreenOn = false
+            (act as? ComponentActivity)?.lifecycle?.removeObserver(lifecycleObserver)
             exo.release()
-            if (act != null && old != null) act.requestedOrientation = old
         }
     }
 
@@ -195,14 +200,15 @@ fun PlayerScreen(
         resumeAt = 0L
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(playingEp) {
         while (true) {
+            val nowMs = System.currentTimeMillis()
             val sec = exo.currentPosition / 1000
             stateText = when (exo.playbackState) {
                 Player.STATE_IDLE -> "准备中"
-                Player.STATE_BUFFERING -> "缓冲中 ${sec}s"
+                Player.STATE_BUFFERING -> "缓冲中 ${if (bufferSince > 0L) ((nowMs - bufferSince) / 1000).coerceAtLeast(0L) else 0L}s"
                 Player.STATE_READY -> if (exo.isPlaying) "播放中 ${sec}s" else "暂停 ${sec}s"
-                Player.STATE_ENDED -> "播放结束"
+                Player.STATE_ENDED -> if (playingEp + 1 < maxEp) "播放结束 · 即将下一集" else "播放结束"
                 else -> "?"
             }
             isPlaying = exo.isPlaying
@@ -232,11 +238,12 @@ fun PlayerScreen(
                     errText = "${err.errorCodeName} · ${err.message}"
                 }
             } else if (err == null && !switching) {
-                // 有些源不报错，只是一直 0 秒缓冲；8 秒还不走就换下一条，不能让用户干等。
-                if (exo.playbackState == Player.STATE_BUFFERING && exo.currentPosition == 0L) {
+                // 缓冲耗时从进 STATE_BUFFERING 那一刻算起，不再拿 currentPosition/1000 冒充。
+                // 只有「0 秒一直缓冲」超过 8 秒才换线下一条；中途缓冲只计时，不误切。
+                if (exo.playbackState == Player.STATE_BUFFERING) {
                     val now = System.currentTimeMillis()
                     if (bufferSince == 0L) bufferSince = now
-                    else if (now - bufferSince > 8_000L) {
+                    if (exo.currentPosition == 0L && now - bufferSince > 8_000L) {
                         if (ci < candidates.lastIndex) {
                             switching = true
                             bufferSince = 0L
@@ -251,6 +258,11 @@ fun PlayerScreen(
                 } else {
                     bufferSince = 0L
                 }
+            }
+            // 播完自动跳下一集：等 1.2 秒给用户一个“播完了”的缓冲，期间如果拖回进度就不跳。
+            if (exo.playbackState == Player.STATE_ENDED && playingEp + 1 < maxEp && !switching) {
+                delay(1200)
+                if (exo.playbackState == Player.STATE_ENDED) nextEpisode()
             }
             delay(500)
         }
@@ -320,14 +332,14 @@ fun PlayerScreen(
                     Text(
                         "$stateText · 第 ${playingEp + 1} 集",
                         color = Color.White.copy(alpha = 0.55f),
-                        fontSize = 9.sp
+                        fontSize = 11.sp
                     )
                 }
                 if (playingEp + 1 < maxEp) {
                     Text(
                         "下一集 ›",
                         color = Color.White.copy(alpha = 0.9f),
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(Color.White.copy(alpha = 0.14f))
@@ -338,7 +350,7 @@ fun PlayerScreen(
                 Text(
                     "线路 ${ci + 1}/${candidates.size}",
                     color = Color.White.copy(alpha = 0.76f),
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(Color.White.copy(alpha = 0.10f))
@@ -420,15 +432,15 @@ fun PlayerScreen(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(clock(position), color = Color.White.copy(alpha = 0.78f), fontSize = 10.sp)
-                    Text(" / ", color = Color.White.copy(alpha = 0.35f), fontSize = 10.sp)
-                    Text(clock(duration), color = Color.White.copy(alpha = 0.48f), fontSize = 10.sp)
+                    Text(clock(position), color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp)
+                    Text(" / ", color = Color.White.copy(alpha = 0.35f), fontSize = 11.sp)
+                    Text(clock(duration), color = Color.White.copy(alpha = 0.48f), fontSize = 11.sp)
                     Spacer(Modifier.weight(1f))
                     if (audioTrackCount > 1) {
                         Text(
                             if (audioTrackSel >= 0) "音轨 ${audioTrackSel + 1}" else "音轨",
                             color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(Color.White.copy(alpha = 0.10f))
@@ -441,7 +453,7 @@ fun PlayerScreen(
                         Text(
                             if (textTrackSel >= 0) "字幕 ${textTrackSel + 1}" else "字幕",
                             color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(Color.White.copy(alpha = 0.10f))
@@ -453,7 +465,7 @@ fun PlayerScreen(
                     Text(
                         "${speed}x",
                         color = Color.White.copy(alpha = 0.9f),
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(Color.White.copy(alpha = 0.10f))
@@ -493,7 +505,7 @@ fun PlayerScreen(
                                 else -> "适应"
                             },
                             color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 10.sp
+                            fontSize = 11.sp
                         )
                     }
                 }

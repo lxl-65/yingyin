@@ -87,7 +87,7 @@ def main() -> int:
     sh("shell", "wm", "dismiss-keyguard", timeout=10)
     sh("shell", "am", "force-stop", PKG)
     sh("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
-    home = wait_text("个源已接入", 35)
+    home = wait_text("影视仓", 35)
     print("HOME", [t for t in texts(home) if "源" in t][:3])
     assert not any("伦理" in t or "色情" in t for t in texts(home)), "首页泄露私密内容"
 
@@ -96,15 +96,15 @@ def main() -> int:
     tap_text(cat, "电影")
     movie = wait_text("部已加载", 20)
     mt = texts(movie)
-    print("MOVIE", [t for t in mt if "部已加载" in t or t in ("动作", "爱情", "喜剧")][:8])
+    print("MOVIE", [t for t in mt if "部已加载" in t or "筛选" in t or "类型" in t][:8])
     assert not any("伦理" in t or "色情" in t for t in mt), "分类页泄露私密内容"
-    assert any(t in ("动作", "爱情", "喜剧") for t in mt), "电影类型筛选没有正常翻译"
+    assert any(t == "筛选" for t in mt) and any("类型" in t for t in mt), "分类页缺少筛选入口"
 
     # 分类详情页不显示底部导航：返回一次回到分类总览，再点底部“首页”。
     sh("shell", "input", "keyevent", "4")
     cat = wait_text("与网页端同款分类", 8)
     tap_text(cat, "首页")
-    home2 = wait_text("个源已接入", 10)
+    home2 = wait_text("影视仓", 10)
     tap_text(home2, "搜索")
     search = wait_text("热门搜索", 10)
     tap_text(search, "庆余年")

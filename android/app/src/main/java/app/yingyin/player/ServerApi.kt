@@ -3,9 +3,13 @@ package app.yingyin.player
 import android.content.Context
 import android.util.Base64
 import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,7 +17,9 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /** PC 上的「放映厅」服务。App 优先读它，这样分类、详情、线路和网站完全同源。 */
-const val SERVER_BASE = "http://192.168.5.4:8899"
+const val DEFAULT_SERVER_BASE = "http://192.168.5.4:8899"
+/** 可在「我的 → 电脑连接」里改；改地址后 probe 缓存会立刻失效。 */
+@Volatile var SERVER_BASE = DEFAULT_SERVER_BASE
 
 data class ServerCategory(val key: String, val name: String, val hidden: Boolean)
 data class ServerGroup(val cat: String, val name: String, val items: List<Item>)
@@ -47,17 +53,47 @@ object ServerApi {
         .build()
 
     @Volatile private var probeAt = 0L
-    @Volatile private var probeOk = false
+    /** Compose state：探测成功/失败会触发依赖它的封面重新选择直连或代理。 */
+    private var probeOk by mutableStateOf(false)
     @Volatile private var savedPw = ""
     @Volatile var authRequired = false
         private set
 
     fun init(ctx: Context) {
         val sp: SharedPreferences = ctx.getSharedPreferences("yingyin_server", Context.MODE_PRIVATE)
-        savedPw = sp.getString("password", "") ?: ""
+        sp.getString("server_base", null)?.takeIf { it.isNotBlank() }?.let { SERVER_BASE = it }
+        val enc = sp.getString("password_enc", "").orEmpty()
+        val legacy = sp.getString("password", "").orEmpty()
+        savedPw = when {
+            enc.isNotBlank() -> SecretBox.decrypt(enc)
+            legacy.isNotBlank() -> {
+                // 老版本存的是明文密码：读出来后就地加密并删掉明文键。
+                sp.edit().putString("password_enc", SecretBox.encrypt(legacy)).remove("password").apply()
+                legacy
+            }
+            else -> ""
+        }
     }
 
     fun password(): String = savedPw
+
+    fun currentBase(): String = SERVER_BASE
+
+    /** 校验并保存 PC 地址。允许只填 192.168.x.x:8899，会自动补 http://。 */
+    fun setBase(ctx: Context, raw: String): Boolean {
+        var text = raw.trim().trimEnd('/')
+        if (text.isBlank()) return false
+        if (!text.startsWith("http://") && !text.startsWith("https://")) text = "http://$text"
+        val url = text.toHttpUrlOrNull() ?: return false
+        if (url.host.isBlank()) return false
+        SERVER_BASE = url.toString().trimEnd('/')
+        ctx.getSharedPreferences("yingyin_server", Context.MODE_PRIVATE)
+            .edit().putString("server_base", SERVER_BASE).apply()
+        probeAt = 0L
+        probeOk = false
+        authRequired = false
+        return true
+    }
 
     /** 封面优先走 PC 的 /img 缓存：局域网命中磁盘图，比手机直连源站快得多。
      *  源站直连失败时由调用方回退原 URL。 */
@@ -72,11 +108,11 @@ object ServerApi {
 
     fun hasPassword(): Boolean = savedPw.isNotBlank()
 
-    /** 登录成功后把密码存进 App 私有 SharedPreferences，下次打开不用再输。 */
+    /** 登录成功后只存 Android Keystore 加密后的密文，下次打开不用再输。 */
     fun rememberPassword(ctx: Context, pw: String) {
         savedPw = pw
-        ctx.getSharedPreferences("yingyin_server", Context.MODE_PRIVATE)
-            .edit().putString("password", pw).apply()
+        val sp = ctx.getSharedPreferences("yingyin_server", Context.MODE_PRIVATE)
+        sp.edit().putString("password_enc", SecretBox.encrypt(pw)).remove("password").apply()
     }
 
     private fun Request.Builder.auth(): Request.Builder = apply {
@@ -90,7 +126,7 @@ object ServerApi {
     suspend fun probe(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         // 注意：失败不能缓存 5 分钟。以前冷启动 Wi-Fi 还没连上时 probe 一次失败，
-        // 之后 5 分钟内的分类/详情全部误走「手机直连 21 个源」的慢路径，
+        // 之后 5 分钟内的分类/详情全部误走「手机直连 26 个源」的慢路径，
         // 表现就是网页秒开、App 每次转 8 秒。失败只在本次放行，下一次立刻重试；
         // 成功才缓存 5 分钟。
         val ttl = if (probeOk) 5 * 60_000L else 0L
@@ -98,7 +134,7 @@ object ServerApi {
         probeOk = try {
             val req = Request.Builder()
                 .url("$SERVER_BASE/api/meta")
-                .header("User-Agent", "YingyinApp/0.3")
+                .header("User-Agent", "YingyinApp/${BuildConfig.VERSION_NAME}")
                 .auth()
                 .build()
             val code = probeClient.newCall(req).execute().use { it.code }
@@ -118,7 +154,7 @@ object ServerApi {
         try {
             val req = Request.Builder()
                 .url("$SERVER_BASE/api/meta")
-                .header("User-Agent", "YingyinApp/0.3")
+                .header("User-Agent", "YingyinApp/${BuildConfig.VERSION_NAME}")
                 .header("X-Yingyin-Password", p)
                 .build()
             val code = client.newCall(req).execute().use { it.code }
@@ -142,7 +178,7 @@ object ServerApi {
     private suspend fun get(path: String): String? = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder().url("$SERVER_BASE$path")
-                .header("User-Agent", "YingyinApp/0.2")
+                .header("User-Agent", "YingyinApp/${BuildConfig.VERSION_NAME}")
                 .auth()
                 .build()
             client.newCall(req).execute().use { r ->
@@ -173,6 +209,7 @@ object ServerApi {
             pic = o.optString("pic").ifBlank {
                 o.optJSONArray("pics")?.optString(0) ?: ""
             },
+            hpic = o.optString("hpic"),
             year = o.optString("year"),
             remarks = o.optString("remarks"),
             type = type,
@@ -341,6 +378,7 @@ object ServerApi {
                 item = item.copy(
                     name = o.optString("title", item.name),
                     pic = o.optString("pic", item.pic),
+                    hpic = o.optString("hpic", item.hpic),
                     year = o.optString("year", item.year),
                     area = o.optString("area", item.area),
                     type = o.optString("type", item.type),
