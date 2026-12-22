@@ -1424,6 +1424,12 @@ fun CategoryScreenServerV2(
             val online = ServerApi.probe()
             val res = if (online) ServerApi.list(cat, p, "", "", "", "new") else null
             if (my != loadSeq) return
+            if (res == null && append && online) {
+                // 「加载更多」时 PC 服务端这次没回成：保留已看到的列表，页尾给重试文案；
+                // 不能像首屏那样静默切到本地源（会突然把列表换成另一套源、丢掉当前位置）。
+                moreError = "加载更多失败，点我重试"
+                return
+            }
             if (res != null) {
                 baseItems = groupLanguageVariants(if (append) (baseItems + res.items).distinctBy { itemKey(it) } else res.items)
                 items = filtered(baseItems, genre, area, year, sort)
