@@ -41,7 +41,11 @@ data class ServerPage(
     val sources: Int,
     val page: Int,
     val facets: ServerFacets = ServerFacets(),
-    val partial: Boolean = false
+    val partial: Boolean = false,
+    /** 服务端说还有下一页（/api/list 的 hasMore）；老服务端没给字段时视为 true。 */
+    val hasMore: Boolean = true,
+    /** 手机离线直连本地源（没经过 PC 服务端）：UI 不显示 alive/sources 计数。 */
+    val offline: Boolean = false
 )
 
 object ServerApi {
@@ -370,7 +374,8 @@ object ServerApi {
                 sources = o.optInt("total"),
                 page = page,
                 facets = ServerFacets(facet("genres"), facet("areas"), facet("years")),
-                partial = o.optBoolean("partial")
+                partial = o.optBoolean("partial"),
+                hasMore = if (o.has("hasMore")) o.optBoolean("hasMore") else page < 50
             )
         } catch (_: Exception) {
             null

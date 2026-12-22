@@ -185,7 +185,9 @@ sealed interface AppRouteV2 {
         val resumeEp: Int = 0,
         val resumeLine: String = "",
         val resumePositionMs: Long = 0L,
-        val autoPlay: Boolean = false
+        val autoPlay: Boolean = false,
+        /** 上次看的集名（历史记录里存的真实集名）：线路集序调整后按集名对齐，不再只认下标。 */
+        val resumeEpName: String = ""
     ) : AppRouteV2
     data class Play(
         val item: Item,
@@ -215,7 +217,7 @@ fun YingyinAppV2() {
     val route = stack.last()
     val routeKey = when (val r = route) {
         is AppRouteV2.Category -> "category:${r.key}"
-        is AppRouteV2.Detail -> "detail:${r.item.sid}:${r.item.id}:${r.resumeEp}:${r.resumeLine}"
+        is AppRouteV2.Detail -> "detail:${r.item.sid}:${r.item.id}:${r.resumeEp}:${r.resumeLine}:${r.resumeEpName}"
         is AppRouteV2.Play -> "play:${r.item.sid}:${r.item.id}"
         else -> route.toString()
     }
@@ -246,7 +248,8 @@ fun YingyinAppV2() {
                         entry.epIdx,
                         entry.lineName,
                         entry.positionMs,
-                        autoPlay = true
+                        autoPlay = true,
+                        resumeEpName = entry.epName
                     ))
                 },
                 onHistory = { go(AppRouteV2.History) },
@@ -279,7 +282,8 @@ fun YingyinAppV2() {
                         entry.epIdx,
                         entry.lineName,
                         entry.positionMs,
-                        autoPlay = true
+                        autoPlay = true,
+                        resumeEpName = entry.epName
                     ))
                 }
             )
@@ -309,6 +313,7 @@ fun YingyinAppV2() {
                 resumeLine = r.resumeLine,
                 resumePositionMs = r.resumePositionMs,
                 autoPlay = r.autoPlay,
+                resumeEpName = r.resumeEpName,
                 onBack = { back() },
                 onPlay = { lines, idx, line, startMs ->
                     Library.record(
@@ -333,18 +338,27 @@ fun YingyinAppV2() {
                 onBack = {
                     // 从播放器返回详情时带回当前集，并保留详情页原来的线路和续播位置。
                     val prev = stack.getOrNull(stack.size - 2) as? AppRouteV2.Detail
-                    val resumePos = if (prev != null && prev.resumeEp == r.epIdx) prev.resumePositionMs else 0L
+                    val curEpName = r.lines.getOrNull(r.lineIdx)?.eps?.getOrNull(r.epIdx)?.name ?: ""
+                    // 同一集：优先按集名对齐（集序调整过也认得），没有集名才退回下标比较
+                    val sameEp = if (prev != null && prev.resumeEpName.isNotBlank() && curEpName.isNotBlank()) {
+                        epKeyOf(prev.resumeEpName) == epKeyOf(curEpName)
+                    } else prev?.resumeEp == r.epIdx
+                    val resumePos = if (prev != null && sameEp) prev.resumePositionMs else 0L
                     stack = stack.dropLast(2) + AppRouteV2.Detail(
                         r.item,
                         r.epIdx,
                         prev?.resumeLine.orEmpty(),
-                        resumePos
+                        resumePos,
+                        resumeEpName = curEpName
                     )
                 },
                 onEpChange = { nextEp, lineName ->
+                    // 换集后保留「正在播的这条线路」：按正在播的线路名找下标，别再跳回最初选的 r.lineIdx 去重试坏线
+                    val curIdx = r.lines.indexOfFirst { it.from == lineName }.let { if (it >= 0) it else r.lineIdx }
+                    val epName = r.lines.getOrNull(curIdx)?.eps?.getOrNull(nextEp)?.name ?: "第${nextEp + 1}集"
                     // 换集必须同步写历史；否则进度是第 2 集的，历史却还记着第 1 集。
-                    Library.record(r.item, lineName, nextEp, "第${nextEp + 1}集")
-                    stack = stack.dropLast(1) + AppRouteV2.Play(r.item, r.title, r.lines, nextEp, 0L, r.lineIdx)
+                    Library.record(r.item, lineName, nextEp, epName)
+                    stack = stack.dropLast(1) + AppRouteV2.Play(r.item, r.title, r.lines, nextEp, 0L, curIdx)
                 },
                 onProgress = { pos, dur -> Library.updateProgress(r.item, pos, dur) }
             )
@@ -1342,6 +1356,8 @@ fun CategoryScreenServerV2(
     var loadSeq by remember(key) { mutableStateOf(0) }
     var fillSeq by remember(key) { mutableStateOf(0) }
     var endReached by remember(key) { mutableStateOf(false) }
+    var offlineState by remember(key) { mutableStateOf(false) }
+    var moreError by remember(key) { mutableStateOf<String?>(null) }
     var filtersOpen by remember(key) { mutableStateOf(false) }
     var filterWasScrolled by remember(key) { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
@@ -1409,9 +1425,12 @@ fun CategoryScreenServerV2(
             val res = if (online) ServerApi.list(cat, p, "", "", "", "new") else null
             if (my != loadSeq) return
             if (res != null) {
-                baseItems = groupLanguageVariants(if (append) baseItems + res.items else res.items)
+                baseItems = groupLanguageVariants(if (append) (baseItems + res.items).distinctBy { itemKey(it) } else res.items)
                 items = filtered(baseItems, genre, area, year, sort)
-                if (res.items.isEmpty() && append) endReached = true
+                // 服务端 hasMore 说了算：不再靠「一页不到 60 条」猜还有没有下一页
+                endReached = !res.hasMore || (res.items.isEmpty() && append)
+                offlineState = false
+                moreError = null
                 alive = res.alive
                 sources = res.sources
                 facets = if (res.facets.genres.isNotEmpty() || res.facets.areas.isNotEmpty() || res.facets.years.isNotEmpty()) res.facets else Repo.facetsFor(baseItems)
@@ -1442,12 +1461,14 @@ fun CategoryScreenServerV2(
                 val localItems = local.items.ifEmpty {
                     Repo.homeItems.filter { key == "all" || categoryKeyOf(it) == key }
                 }
-                baseItems = groupLanguageVariants(if (append) baseItems + localItems else localItems)
+                baseItems = groupLanguageVariants(if (append) (baseItems + localItems).distinctBy { itemKey(it) } else localItems)
                 items = filtered(baseItems, genre, area, year, sort)
                 if (localItems.isEmpty() && append) endReached = true
                 // 源响应数保留真实值（0 就是 0 个源回应）；以前 0 会被本地源总数顶掉，看起来像“都回应了”。
                 alive = local.alive
                 sources = local.sources
+                offlineState = true
+                moreError = null
                 facets = if (local.facets.genres.isNotEmpty() || local.facets.areas.isNotEmpty() || local.facets.years.isNotEmpty()) {
                     local.facets
                 } else {
@@ -1458,7 +1479,10 @@ fun CategoryScreenServerV2(
                 Repo.saveCategory(cacheKey, baseItems, facets, alive, sources)
             }
         } catch (e: Exception) {
-            if (my == loadSeq && !append && items.isEmpty()) error = "分类加载失败，检查网络后重试"
+            if (my == loadSeq) {
+                if (!append && items.isEmpty()) error = "分类加载失败，检查网络后重试"
+                if (append) moreError = "加载更多失败，点我重试"
+            }
         } finally {
             if (my == loadSeq) {
                 loading = false
@@ -1488,27 +1512,31 @@ fun CategoryScreenServerV2(
             try {
                 var p = 1
                 val cat = if (key == "all") "home" else key
-                var offline = false
+                var offline = offlineState
                 while (token == fillSeq && p <= (if (offline) 3 else 6) && items.size < 80) {
-                    // 服务端不可用（电脑不在线 / 接口报错）：退回本地源分页补，而不是只给首批缓存就停
-                    val online = ServerApi.list(cat, p, g, a, y, s)
+                    // 服务端不可用（电脑不在线 / 接口报错）：退回本地源分页补，而不是只给首批缓存就停。
+                    // 已经知道离线了就别每页再等一次 PC 超时（以前离线每轮还先打 ServerApi.list）。
+                    val online = if (offline) null else ServerApi.list(cat, p, g, a, y, s)
                     val res = if (online != null) online else {
                         offline = true
+                        offlineState = true
                         Repo.category(cat, p, g, a, y)
                     }
                     if (token != fillSeq) break
                     if (res.items.isEmpty()) break
-                    baseItems = groupLanguageVariants(baseItems + res.items)
+                    baseItems = groupLanguageVariants((baseItems + res.items).distinctBy { itemKey(it) })
                     // 补回来的页统一重排：直接追加会破坏用户选的排序（评分↓ / 最热）
                     items = filtered(baseItems, g, a, y, s)
                     facets = Repo.facetsFor(baseItems)
                     alive = maxOf(alive, res.alive)
                     sources = maxOf(sources, res.sources)
+                    if (online != null && !online.hasMore) break
                     p++
                     delay(80)
                 }
             } finally {
-                loadingMore = false
+                // 只有最新一次补全才准清 loadingMore，旧的作废任务不能提前放行后续分页
+                if (token == fillSeq) loadingMore = false
             }
         }
     }
@@ -1560,6 +1588,8 @@ fun CategoryScreenServerV2(
                 Text(
                     if (loading) "正在汇总各源…"
                     else if (error != null) error!!
+                    // 离线直连：没有服务端回应数，明确标「离线源」而不是显示 0/26 或拿总数顶替
+                    else if (offlineState) "${items.size} 部已加载${if (loadingMore) " · 后台补充中…" else ""} · 离线（本地源）"
                     else "${items.size} 部已加载${if (loadingMore) " · 后台补充中…" else ""} · ${alive}/${sources} 个源有回应",
                     color = if (error != null) Color(0xFFFF8A7A) else TextDim,
                     fontSize = 11.sp,
@@ -1684,18 +1714,28 @@ fun CategoryScreenServerV2(
                         }
                     }
                 } else if (!endReached && !loading) {
-                    // 自动续拉要等条数 >= 30 才会触发；不足一屏或不满 30 条时这里给一个手动入口（原来完全没有）
+                    // 自动续拉要等条数 >= 30 才会触发；不足一屏或不满 30 条时这里给一个手动入口。
+                    // 失败后按钮变成重试文案（load 的 catch 置 moreError），服务端说没更多了则出「没有更多了」。
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                             Text(
-                                "加载更多",
-                                color = Accent,
+                                moreError ?: "加载更多",
+                                color = if (moreError != null) Color(0xFFFF8A7A) else Accent,
                                 fontSize = 12.sp,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable { scope.launch { load(page + 1, true) } }
+                                    .clickable(enabled = !loading) {
+                                        moreError = null
+                                        scope.launch { load(page + 1, true) }
+                                    }
                                     .padding(horizontal = 18.dp, vertical = 10.dp)
                             )
+                        }
+                    }
+                } else if (endReached && items.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                            Text("没有更多了", color = TextDim, fontSize = 11.sp)
                         }
                     }
                 }
@@ -1776,7 +1816,8 @@ fun DetailScreenV2(
     resumeEp: Int = 0,
     resumeLine: String = "",
     resumePositionMs: Long = 0L,
-    autoPlay: Boolean = false
+    autoPlay: Boolean = false,
+    resumeEpName: String = ""
 ) {
     val cached = remember(item.sid, item.id) { Repo.cachedDetail(item) }
     var detail by remember(item.sid, item.id) { mutableStateOf(cached) }
@@ -1789,6 +1830,17 @@ fun DetailScreenV2(
     var descOpen by remember(item.sid, item.id) { mutableStateOf(false) }
     var favorite by remember(item.sid, item.id) { mutableStateOf(Library.isFavorite(item)) }
     var autoPlayed by remember(item.sid, item.id) { mutableStateOf(false) }
+
+    /** 续播目标集：优先按历史里存的集名在线路里定位（集序变了也不串集），找不到才退回下标。 */
+    fun epResolved(line: Line?, target: Int): Int {
+        if (line == null) return target
+        val want = epKeyOf(resumeEpName)
+        if (resumeEpName.isNotBlank() && want.isNotEmpty()) {
+            val hit = line.eps.indexOfFirst { epKeyOf(it.name) == want }
+            if (hit >= 0) return hit
+        }
+        return target.coerceIn(0, maxOf(0, line.eps.lastIndex))
+    }
 
     LaunchedEffect(item.sid, item.id, reloadTick) {
         val hadDetail = detail != null
@@ -1806,7 +1858,7 @@ fun DetailScreenV2(
             detail = fresh
             Repo.saveDetail(item, fresh)
             selectedLine = resumeLineIndex(fresh.lines, resumeLine)
-            selectedEp = resumeEp.coerceIn(0, maxOf(0, (fresh.lines.getOrNull(selectedLine)?.eps?.size ?: 1) - 1))
+            selectedEp = epResolved(fresh.lines.getOrNull(selectedLine), resumeEp)
             loadError = null
         } else if (!hadDetail) {
             loadError = "线路加载失败，检查网络后重试"
@@ -1837,7 +1889,7 @@ fun DetailScreenV2(
             autoPlayed = true
             val idx = selectedEp.coerceIn(0, episodes.lastIndex)
             // 只有「同一部片 + 同一集 + 同一条线路」三者都对上，才恢复上次进度。
-            val start = if (idx == resumeEp && selectedLine == resumeLineIndex(lines, resumeLine)) resumePositionMs else 0L
+            val start = if (idx == epResolved(line, resumeEp) && selectedLine == resumeLineIndex(lines, resumeLine)) resumePositionMs else 0L
             onPlay(lines, idx, line, start)
         }
     }
@@ -1969,7 +2021,7 @@ fun DetailScreenV2(
                     val eps = currentLine?.eps.orEmpty()
                     val playIdx = selectedEp.coerceIn(0, maxOf(0, eps.lastIndex))
                     val lineResumeIdx = resumeLineIndex(dLines, resumeLine)
-                    val playStart = if (lineIdx == lineResumeIdx && playIdx == resumeEp) resumePositionMs else 0L
+                    val playStart = if (lineIdx == lineResumeIdx && playIdx == epResolved(currentLine, resumeEp)) resumePositionMs else 0L
 
                     if (currentLine != null && eps.isNotEmpty()) {
                         Box(
@@ -2023,7 +2075,7 @@ fun DetailScreenV2(
                                         .clickable {
                                             selectedLine = idx
                                             selectedEp = if (idx == lineResumeIdx) {
-                                                resumeEp.coerceIn(0, maxOf(0, l.eps.lastIndex))
+                                                epResolved(l, resumeEp)
                                             } else 0
                                         }
                                         .padding(horizontal = 11.dp, vertical = 10.dp)
@@ -2173,7 +2225,7 @@ fun DetailScreenV2(
                                                     selectedEp = idx
                                                     onPlay(
                                                         dLines, idx, currentLine!!,
-                                                        if (idx == resumeEp && lineIdx == lineResumeIdx) resumePositionMs else 0L
+                                                        if (idx == epResolved(currentLine, resumeEp) && lineIdx == lineResumeIdx) resumePositionMs else 0L
                                                     )
                                                 },
                                             contentAlignment = Alignment.Center

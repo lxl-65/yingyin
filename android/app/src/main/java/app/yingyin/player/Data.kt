@@ -1105,13 +1105,14 @@ object Repo {
             // 首页本身已经拉 1..HOME_PAGES；后续页从 HOME_PAGES+1 开始，避免“加载更多”永远重复第一页。
             val all = if (page <= 1) home() else homePage(page + HOME_PAGES - 1)
             val filtered = filterFacets(all, genre, area, year)
-            return@supervisorScope ServerPage(filtered, if (all.isEmpty()) 0 else sources.size, sources.size, page, facetsFor(filtered))
+            // 离线直连：没有服务端回应数可言，alive 记 0 不拿本地源总数顶替；UI 用 offline 标「离线源」
+            return@supervisorScope ServerPage(filtered, 0, sources.size, page, facetsFor(filtered), offline = true)
         }
         if (key == "private") {
             // 私密分类绕过首页缓存：缓存可能是 showPrivate=false 时生成的，不能拿它当私密列表。
             val all = if (includePrivate) home(force = true).filter { categoryKeyOf(it) == "private" } else emptyList()
             val filtered = filterFacets(all, genre, area, year)
-            return@supervisorScope ServerPage(filtered, if (all.isEmpty()) 0 else sources.size, sources.size, page, facetsFor(filtered))
+            return@supervisorScope ServerPage(filtered, 0, sources.size, page, facetsFor(filtered), offline = true)
         }
 
         val active = sources.filter { it.subtypes(key).isNotEmpty() || it.cats.containsKey(key) }.ifEmpty { sources }
@@ -1137,7 +1138,7 @@ object Repo {
                             val base = merge(safe)
                             try {
                                 withContext(Dispatchers.Main) {
-                                    callback.invoke(ServerPage(filterFacets(base, genre, area, year), aliveSet.size, sources.size, page, facetsFor(base)))
+                                    callback.invoke(ServerPage(filterFacets(base, genre, area, year), aliveSet.size, sources.size, page, facetsFor(base), offline = true))
                                 }
                             } catch (_: Throwable) {
                                 // 页面退出后忽略
@@ -1150,7 +1151,7 @@ object Repo {
         jobs.awaitAll()
         val safe = acc.toList().filter { includePrivate || !isPrivateItem(it) }
         val base = merge(safe)
-        ServerPage(filterFacets(base, genre, area, year), aliveSet.size, sources.size, page, facetsFor(base))
+        ServerPage(filterFacets(base, genre, area, year), aliveSet.size, sources.size, page, facetsFor(base), offline = true)
     }
 
     /** 搜索相关性：正片优先，1.0 分切片/解说/衍生短剧不进列表。 */
