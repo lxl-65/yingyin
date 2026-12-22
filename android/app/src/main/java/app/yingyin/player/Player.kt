@@ -95,6 +95,7 @@ fun PlayerScreen(
     lines: List<Line>,
     epIdx: Int,
     startMs: Long = 0L,
+    lineIdx: Int = 0,
     onBack: () -> Unit,
     onEpChange: (Int, String) -> Unit = { _, _ -> },
     onProgress: (Long, Long) -> Unit = { _, _ -> }
@@ -103,19 +104,22 @@ fun PlayerScreen(
     val view = LocalView.current
     val exo = remember { ExoPlayer.Builder(ctx).build() }
 
-    // 同一条剧集在不同线路里的候选地址：优先没被体检判坏的，再优先 m3u8/mp4 直链。
+    // 同一条剧集在不同线路里的候选地址：按集名/集号对齐（不按序号），用户选中的线路排第一。
     var playingEp by remember(epIdx) { mutableIntStateOf(epIdx) }
-    val candidates = remember(lines, playingEp) {
-        val pool = lines.filter { !it.bad }.ifEmpty { lines }
-        // 不要用“第 1 集”替换缺失的第 N 集，否则自动切线会播错集。
-        pool.mapNotNull { l -> l.eps.getOrNull(playingEp) }
-            .distinctBy { it.url }
-            .sortedByDescending { looksMedia(it.url) }
+    val candidates = remember(lines, playingEp, lineIdx) {
+        buildPlayCandidates(lines, lineIdx, playingEp)
+    }
+    val prefIdx = lineIdx.coerceIn(0, maxOf(0, lines.lastIndex))
+    val playingEpName = remember(lines, lineIdx, playingEp) {
+        lines.getOrNull(prefIdx)?.eps?.getOrNull(playingEp)?.name
+            ?: lines.maxByOrNull { it.eps.size }?.eps?.getOrNull(playingEp)?.name
     }
     // 换集必须回到第一条线路；否则上一集停在第 3 条线路时，新集候选变短会永久卡在“没有可播放的集数”。
     var ci by remember(playingEp) { mutableIntStateOf(0) }
-    val maxEp = remember(lines) {
-        lines.filter { !it.bad }.ifEmpty { lines }.maxOfOrNull { it.eps.size } ?: 0
+    val maxEp = remember(lines, lineIdx) {
+        val pref = lines.getOrNull(prefIdx)?.takeIf { it.eps.isNotEmpty() }
+            ?: lines.filter { !it.bad }.ifEmpty { lines }.maxByOrNull { it.eps.size }
+        pref?.eps?.size ?: 0
     }
     var resumeAt by remember { mutableLongStateOf(startMs.coerceAtLeast(0L)) }
     var stateText by remember { mutableStateOf("准备中") }
@@ -123,6 +127,9 @@ fun PlayerScreen(
     var switching by remember { mutableStateOf(false) }
     var bufferSince by remember { mutableLongStateOf(0L) }
     var lastProgressAt by remember { mutableLongStateOf(0L) }
+    // 卡顿看门狗：缓冲时看播放位置是否还在走，而不是只看「位置是不是 0」。
+    var lastSeenPos by remember { mutableLongStateOf(-1L) }
+    var stalledSince by remember { mutableLongStateOf(0L) }
 
     var controlsVisible by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -151,9 +158,7 @@ fun PlayerScreen(
     fun nextEpisode() {
         if (playingEp + 1 >= maxEp) return
         val next = playingEp + 1
-        val lineName = lines.firstOrNull {
-            it.eps.getOrNull(playingEp)?.url == candidates.getOrNull(ci)?.url
-        }?.from.orEmpty()
+        val lineName = candidates.getOrNull(ci)?.from.orEmpty()
         resumeAt = 0L
         playingEp = next
         onEpChange(next, lineName)
@@ -181,6 +186,8 @@ fun PlayerScreen(
     LaunchedEffect(ci, playingEp) {
         errText = null
         bufferSince = 0L
+        stalledSince = 0L
+        lastSeenPos = -1L
         textTrackSel = -1
         audioTrackSel = -1
         // 上一集的 TrackSelectionOverride 绑定的是旧 media 的 TrackGroup，必须清掉；
@@ -188,11 +195,12 @@ fun PlayerScreen(
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().clearOverrides().build()
         val c = candidates.getOrNull(ci) ?: candidates.firstOrNull()
         if (c == null) {
-            errText = "没有可播放的集数"
+            errText = "「${playingEpName ?: "第${playingEp + 1}集"}」在可用线路里找不到对应集数，回详情换一条线路"
             return@LaunchedEffect
         }
         exo.stop()
-        exo.setMediaItem(MediaItem.fromUri(c.url))
+        android.util.Log.d("YYPLAY", "start ep=$playingEp epName=${c.ep.name} cand=${ci + 1}/${candidates.size} prefLine=$lineIdx line=${c.from} url=${c.ep.url}")
+        exo.setMediaItem(MediaItem.fromUri(c.ep.url))
         if (resumeAt > 0L) exo.seekTo(resumeAt)
         exo.prepare()
         exo.playWhenReady = true
@@ -238,16 +246,24 @@ fun PlayerScreen(
                     errText = "${err.errorCodeName} · ${err.message}"
                 }
             } else if (err == null && !switching) {
-                // 缓冲耗时从进 STATE_BUFFERING 那一刻算起，不再拿 currentPosition/1000 冒充。
-                // 只有「0 秒一直缓冲」超过 8 秒才换线下一条；中途缓冲只计时，不误切。
-                if (exo.playbackState == Player.STATE_BUFFERING) {
+                // 卡顿看门狗：缓冲中且「不是用户主动暂停」（playWhenReady=true），
+                // 用播放位置是否持续增长判断卡死 —— 续播时位置本来就不是 0，老规则永远切不了。
+                // 每条候选只试一次（ci 只增不减），试完报“所有线路都没有响应”，不会无限重试。
+                if (exo.playbackState == Player.STATE_BUFFERING && exo.playWhenReady) {
                     val now = System.currentTimeMillis()
                     if (bufferSince == 0L) bufferSince = now
-                    if (exo.currentPosition == 0L && now - bufferSince > 8_000L) {
+                    val pos = exo.currentPosition
+                    if (pos != lastSeenPos) {
+                        lastSeenPos = pos
+                        stalledSince = now
+                    }
+                    if (stalledSince == 0L) stalledSince = now
+                    if (now - stalledSince > 8_000L) {
                         if (ci < candidates.lastIndex) {
                             switching = true
                             bufferSince = 0L
-                            resumeAt = exo.currentPosition
+                            stalledSince = 0L
+                            resumeAt = pos
                             ci += 1
                             delay(800)
                             switching = false
@@ -257,6 +273,8 @@ fun PlayerScreen(
                     }
                 } else {
                     bufferSince = 0L
+                    stalledSince = 0L
+                    lastSeenPos = exo.currentPosition
                 }
             }
             // 播完自动跳下一集：等 1.2 秒给用户一个“播完了”的缓冲，期间如果拖回进度就不跳。

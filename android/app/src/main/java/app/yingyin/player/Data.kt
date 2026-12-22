@@ -108,6 +108,60 @@ fun looksMedia(url: String): Boolean {
     return u.contains(".m3u8") || u.contains(".mp4") || u.contains(".flv") || u.contains(".mkv") || u.contains("/xjgo?")
 }
 
+// ---- 选集对齐：跨线路换线时用「集名/集号」匹配，不能拿序号硬对（否则缺集就播错集） ----
+
+private val EP_DATE_RE = Regex("""第?\s*(\d{4})(\d{2})(\d{2})\s*期""")
+private val EP_CN_RE = Regex("""第\s*(\d{1,4})\s*[集话話期]""")
+private val EP_PREFIX_RE = Regex("""(?i)^\s*(?:ep|e)\s*[-_.]?\s*(\d{1,4})\s*$""")
+private val EP_NUM_RE = Regex("""^\s*(\d{1,4})\s*[集话話期]?\s*$""")
+private val EP_JUNK_RE = Regex("""[\s·:：\-_/\\\.（）()\[\]【】]+""")
+
+/** 集名归一：认得出集号给 "n12"、日期期数给 "d20261010"；否则退回去掉符号后的集名。 */
+fun epKeyOf(name: String): String {
+    val t = name.trim()
+    if (t.isEmpty()) return ""
+    EP_DATE_RE.find(t)?.let { return "d" + it.groupValues[1] + it.groupValues[2] + it.groupValues[3] }
+    EP_CN_RE.find(t)?.let { return "n" + it.groupValues[1].toInt() }
+    EP_PREFIX_RE.find(t)?.let { return "n" + it.groupValues[1].toInt() }
+    EP_NUM_RE.find(t)?.let { return "n" + it.groupValues[1].toInt() }
+    return "s" + t.replace(EP_JUNK_RE, "").lowercase()
+}
+
+/** 在一条线路里找同一集：按集名/集号，找不到就是 null —— 不出索引顶替。 */
+fun matchEpisode(line: Line, epKey: String): Episode? {
+    if (epKey.isEmpty()) return null
+    return line.eps.firstOrNull { epKeyOf(it.name) == epKey }
+}
+
+data class PlayCandidate(val lineIdx: Int, val from: String, val ep: Episode)
+
+/**
+ * 播放候选：以 preferredLine 第 epIdx 集为基准到各线路找同一集；
+ * preferredLine 永远排第一（用户点的线路必须真的先播），其余按直链优先排。
+ * 电影/单集（preferredLine 只有 1 集）时，别的线路只有一个视频也算同一集。
+ */
+fun buildPlayCandidates(lines: List<Line>, preferredLine: Int, epIdx: Int): List<PlayCandidate> {
+    if (lines.isEmpty()) return emptyList()
+    val prefIdx = preferredLine.coerceIn(0, lines.lastIndex)
+    val prefEp = lines[prefIdx].eps.getOrNull(epIdx)
+    val refEp = prefEp ?: lines.maxByOrNull { it.eps.size }?.eps?.getOrNull(epIdx) ?: return emptyList()
+    val key = epKeyOf(refEp.name)
+    val singleOk = prefEp != null && lines[prefIdx].eps.size == 1
+    val pool = lines.indices.filter { !lines[it].bad }.ifEmpty { lines.indices.toList() }
+    val hits = pool.mapNotNull { i ->
+        val ep = matchEpisode(lines[i], key) ?: if (singleOk) lines[i].eps.singleOrNull() else null
+        if (ep != null) i to ep else null
+    }
+    val ordered = hits.sortedWith(
+        compareByDescending<Pair<Int, Episode>> { it.first == prefIdx }
+            .thenByDescending { looksMedia(it.second.url) }
+    )
+    val seen = HashSet<String>()
+    return ordered.mapNotNull { (i, ep) ->
+        if (seen.add(ep.url)) PlayCandidate(i, lines[i].from, ep) else null
+    }
+}
+
 /**
  * 内置种子源：26 个采集源（2026-12-21 在原来 21 源上补了 ffzytv/juliang/wujin/yyzytv/taopian；小鸡是本地源，不在这份清单里）。
  * 订阅拉取成功会用远程清单覆盖；拉取失败也至少能用这一份离线清单。

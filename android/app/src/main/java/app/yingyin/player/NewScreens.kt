@@ -192,7 +192,8 @@ sealed interface AppRouteV2 {
         val title: String,
         val lines: List<Line>,
         val epIdx: Int,
-        val startMs: Long = 0L
+        val startMs: Long = 0L,
+        val lineIdx: Int = 0
     ) : AppRouteV2
 }
 
@@ -316,7 +317,10 @@ fun YingyinAppV2() {
                         idx,
                         line.eps.getOrNull(idx)?.name ?: "第${idx + 1}集"
                     )
-                    go(AppRouteV2.Play(r.item, r.item.name, lines, idx, startMs))
+                    go(AppRouteV2.Play(
+                        r.item, r.item.name, lines, idx, startMs,
+                        lines.indexOfFirst { it === line }.let { if (it >= 0) it else lines.indexOf(line).coerceAtLeast(0) }
+                    ))
                 }
             )
 
@@ -325,6 +329,7 @@ fun YingyinAppV2() {
                 lines = r.lines,
                 epIdx = r.epIdx,
                 startMs = r.startMs,
+                lineIdx = r.lineIdx,
                 onBack = {
                     // 从播放器返回详情时带回当前集，并保留详情页原来的线路和续播位置。
                     val prev = stack.getOrNull(stack.size - 2) as? AppRouteV2.Detail
@@ -339,7 +344,7 @@ fun YingyinAppV2() {
                 onEpChange = { nextEp, lineName ->
                     // 换集必须同步写历史；否则进度是第 2 集的，历史却还记着第 1 集。
                     Library.record(r.item, lineName, nextEp, "第${nextEp + 1}集")
-                    stack = stack.dropLast(1) + AppRouteV2.Play(r.item, r.title, r.lines, nextEp, 0L)
+                    stack = stack.dropLast(1) + AppRouteV2.Play(r.item, r.title, r.lines, nextEp, 0L, r.lineIdx)
                 },
                 onProgress = { pos, dur -> Library.updateProgress(r.item, pos, dur) }
             )
@@ -1802,7 +1807,8 @@ fun DetailScreenV2(
         if (autoPlay && !autoPlayed && !loading && line != null && episodes.isNotEmpty()) {
             autoPlayed = true
             val idx = selectedEp.coerceIn(0, episodes.lastIndex)
-            val start = if (idx == resumeEp) resumePositionMs else 0L
+            // 只有「同一部片 + 同一集 + 同一条线路」三者都对上，才恢复上次进度。
+            val start = if (idx == resumeEp && selectedLine == resumeLineIndex(lines, resumeLine)) resumePositionMs else 0L
             onPlay(lines, idx, line, start)
         }
     }
@@ -2136,7 +2142,10 @@ fun DetailScreenV2(
                                                 .border(1.dp, if (selected) Accent else Stroke, RoundedCornerShape(8.dp))
                                                 .clickable {
                                                     selectedEp = idx
-                                                    onPlay(dLines, idx, currentLine!!, if (idx == resumeEp) resumePositionMs else 0L)
+                                                    onPlay(
+                                                        dLines, idx, currentLine!!,
+                                                        if (idx == resumeEp && lineIdx == lineResumeIdx) resumePositionMs else 0L
+                                                    )
                                                 },
                                             contentAlignment = Alignment.Center
                                         ) {
