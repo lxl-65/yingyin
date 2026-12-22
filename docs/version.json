@@ -1,7 +1,7 @@
 {
-  "versionCode": 28,
-  "versionName": "0.3.23",
-  "updated": "2026-12-21",
-  "apk": "https://github.com/lxl-65/yingyin/releases/download/v0.3.23/yingyin-0.3.23.apk",
-  "notes": "修短剧封面大片不显示：慢图床的图服务端要多抓几秒，App 以前一次失败就放弃、整页只剩首字占位；现在会隔 1.2 秒重试（最多 3 次），第二三次就能出图。另：失效的 6 个源已隐藏，源数显示 21 个。"
+  "versionCode": 29,
+  "versionName": "0.3.24",
+  "updated": "2026-12-22",
+  "apk": "https://lxl-65.github.io/yingyin/yingyin-latest.apk",
+  "notes": "修播放：选中的线路真的先播；续播卡住 8 秒会自动换线；换线按集名对齐不再播错集。网页端同步修了换线保住进度、坏线不再互相来回切。"
 }
