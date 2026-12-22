@@ -3,6 +3,7 @@ package app.yingyin.player
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,10 +17,54 @@ class CoreLogicTest {
         remarks: String = ""
     ) = Item(id = id, sid = sid, name = name, year = year, type = type, remarks = remarks)
 
-    @Test fun sameNameDifferentSourceHasDifferentIdentity() {
-        val a = item("三体", sid = "s0", id = "1")
-        val b = item("三体", sid = "s1", id = "2")
-        assertNotEquals(Library.identity(a), Library.identity(b))
+    @Test fun sameWorkFromDifferentSourcesHasStableIdentity() {
+        // 同一部片从不同源返回：归并后的主来源会随返回顺序变化，收藏/历史身份不能跟着变
+        val a = item("三体", year = "2023", sid = "s0", id = "1", type = "国产剧")
+        val b = item("三体", year = "2023", sid = "s1", id = "2", type = "国产剧")
+        assertEquals(Library.identity(a), Library.identity(b))
+        // 粤语版/国语版也只是同一部作品的不同版本
+        val cantonese = item("三体 粤语", year = "2023", sid = "s2", id = "3", type = "国产剧")
+        assertEquals(Library.identity(a), Library.identity(cantonese))
+    }
+
+    @Test fun sameTitleDifferentYearOrCategoryKeepsDistinctIdentity() {
+        val movie = item("三体", year = "2023", type = "电影")
+        val series = item("三体", year = "2023", type = "国产剧")
+        val older = item("三体", year = "2022", type = "电影")
+        assertNotEquals(Library.identity(movie), Library.identity(series))
+        assertNotEquals(Library.identity(movie), Library.identity(older))
+    }
+
+    @Test fun favoriteSerializationRoundTripKeepsDisplayFields() {
+        val original = Item(
+            id = "42", sid = "s3", name = "流浪地球", pic = "https://img/small.jpg",
+            hpic = "https://img/w1280.jpg", year = "2019", remarks = "HD国语", type = "电影",
+            area = "大陆", score = 8.4, srcs = 3, lang = "国语", tags = "科幻,灾难",
+            alts = listOf("s1" to "7"), altLangs = mapOf("s1:7" to "粤语"),
+            entries = listOf(EntryRef(1, "7", "非凡"))
+        )
+        val back = Library.itemFromSnapshot(Library.itemToSnapshot(original))
+        assertEquals(original, back)
+        // 旧收藏 JSON 没有 hpic/tags：读入补默认值，不能崩也不能丢其它字段
+        val legacy = Library.itemToSnapshot(original) - "hpic" - "tags"
+        val restored = Library.itemFromSnapshot(legacy)
+        assertEquals("", restored.hpic)
+        assertEquals("", restored.tags)
+        assertEquals(original.pic, restored.pic)
+        assertEquals(original.type, restored.type)
+        assertEquals(original.area, restored.area)
+        assertEquals(original.entries, restored.entries)
+    }
+
+    @Test fun updateCheckPicksHighestVersionAcrossManifests() {
+        val primaryOld = UpdateInfo(29, "0.3.24", "https://a/old.apk", "")
+        val backupNew = UpdateInfo(31, "0.3.26", "https://b/new.apk", "修复")
+        val middle = UpdateInfo(30, "0.3.25", "https://c/mid.apk", "")
+        assertEquals(backupNew, pickLatestUpdate(listOf(primaryOld, backupNew, middle), currentVersionCode = 28))
+        // 只有不高于当前版本的清单时不算有更新
+        assertNull(pickLatestUpdate(listOf(primaryOld, middle), currentVersionCode = 30))
+        // 无效候选不能挡住后面的新版本
+        assertEquals(backupNew, pickLatestUpdate(listOf(UpdateInfo(0, "", "", ""), backupNew), currentVersionCode = 30))
     }
 
     @Test fun sameNameSameYearDifferentCategoryDoesNotMerge() {

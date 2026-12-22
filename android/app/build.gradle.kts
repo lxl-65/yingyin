@@ -18,8 +18,8 @@ android {
         applicationId = "app.yingyin.player"
         minSdk = 21
         targetSdk = 34
-        versionCode = 30
-        versionName = "0.3.25"
+        versionCode = 31
+        versionName = "0.3.26"
         // 订阅地址按顺序回退：GitHub Pages → jsDelivr 镜像 → raw.githubusercontent
         buildConfigField(
             "String", "SUB_URLS",

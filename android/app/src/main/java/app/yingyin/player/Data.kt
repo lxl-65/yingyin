@@ -104,6 +104,27 @@ data class CategorySnapshot(
 
 data class UpdateInfo(val versionCode: Int, val versionName: String, val apk: String, val notes: String)
 
+/** 解析一份更新清单；缺 versionCode / 非 JSON 都算无效候选，不能当成“已是最新”提前收工。 */
+fun parseUpdateInfo(raw: String?): UpdateInfo? {
+    if (raw == null) return null
+    return try {
+        val j = JSONObject(raw)
+        val vc = j.optInt("versionCode", 0)
+        if (vc <= 0) null else UpdateInfo(
+            vc, j.optString("versionName"), j.optString("apk"), j.optString("notes")
+        )
+    } catch (e: Exception) {
+        null
+    }
+}
+
+/**
+ * 主清单和备用清单可能不同步：第一份能解析的清单未必最新，
+ * 所以要遍历所有有效候选，取 versionCode 大于当前版本的最大者。
+ */
+fun pickLatestUpdate(candidates: List<UpdateInfo>, currentVersionCode: Int): UpdateInfo? =
+    candidates.filter { it.versionCode > currentVersionCode }.maxByOrNull { it.versionCode }
+
 fun looksMedia(url: String): Boolean {
     val u = url.lowercase()
     return u.contains(".m3u8") || u.contains(".mp4") || u.contains(".flv") || u.contains(".mkv") || u.contains("/xjgo?")
@@ -424,6 +445,12 @@ object Repo {
         private set
     var homeLoading by androidx.compose.runtime.mutableStateOf(false)
     var loadingMore by androidx.compose.runtime.mutableStateOf(false)
+    /** 首页加载轮次：每开始一轮（本地/服务端/加载更多）+1，提交前对不上号就丢弃，
+     *  避免晚到的离线结果覆盖服务端首页或更新的一轮结果。 */
+    private val homeLock = Any()
+    private var homeGen = 0L
+    /** 并发本地首页加载计数：旧轮次先结束时不能把仍在跑的轮次的 loading 状态清掉。 */
+    private val homeLoadingCount = java.util.concurrent.atomic.AtomicInteger(0)
     private var nextHomePage = HOME_PAGES + 1
         private set
     var update by androidx.compose.runtime.mutableStateOf<UpdateInfo?>(null)
@@ -458,10 +485,11 @@ object Repo {
                 val j = arr.optJSONObject(i) ?: return@mapNotNull null
                 Item(
                     id = j.optString("id"), sid = j.optString("sid"), name = j.optString("name"),
-                    pic = j.optString("pic"), year = j.optString("year"), remarks = j.optString("remarks"),
+                    pic = j.optString("pic"), hpic = j.optString("hpic"), year = j.optString("year"),
+                    remarks = j.optString("remarks"),
                     type = j.optString("type"), area = j.optString("area"),
                     score = j.optDouble("score", 0.0), srcs = j.optInt("srcs", 1),
-                    lang = j.optString("lang"),
+                    lang = j.optString("lang"), tags = j.optString("tags"),
                     alts = buildList {
                         val a = j.optJSONArray("alts") ?: org.json.JSONArray()
                         for (ai in 0 until a.length()) {
@@ -524,10 +552,10 @@ object Repo {
             items.forEach { it ->
                 arr.put(JSONObject().apply {
                     put("id", it.id); put("sid", it.sid); put("name", it.name)
-                    put("pic", it.pic); put("year", it.year); put("remarks", it.remarks)
+                    put("pic", it.pic); put("hpic", it.hpic); put("year", it.year); put("remarks", it.remarks)
                     put("type", it.type); put("area", it.area)
                     put("score", it.score); put("srcs", it.srcs)
-                    put("lang", it.lang)
+                    put("lang", it.lang); put("tags", it.tags)
                     put("alts", org.json.JSONArray().apply {
                         it.alts.forEach { (s, id) -> put(org.json.JSONArray().put(s).put(id)) }
                     })
@@ -745,24 +773,29 @@ object Repo {
     }
 
     suspend fun checkUpdate(urls: List<String>): UpdateInfo? = withContext(Dispatchers.IO) {
+        // 主清单和备用清单可能新旧不一致：不能解析到第一份有效清单就返回，
+        // 要把所有地址都看完，取 versionCode 最大的那个。
+        val candidates = ArrayList<UpdateInfo>()
         for (u in urls) {
             val raw = text(u) ?: continue
-            try {
-                val j = JSONObject(raw)
-                val vc = j.optInt("versionCode", 0)
-                if (vc > BuildConfig.VERSION_CODE) {
-                    val info = UpdateInfo(
-                        vc, j.optString("versionName"), j.optString("apk"), j.optString("notes")
-                    )
-                    update = info
-                    return@withContext info
-                }
-                return@withContext null
-            } catch (e: Exception) {
-            }
+            parseUpdateInfo(raw)?.let { candidates.add(it) }
         }
-        null
+        val best = pickLatestUpdate(candidates, BuildConfig.VERSION_CODE)
+        update = best
+        best
     }
+
+    /** 开始新一轮首页加载：返回本轮编号；旧轮次在提交前对不上号就丢弃。 */
+    private fun beginHomeLoad(): Long = synchronized(homeLock) { ++homeGen }
+
+    /** 只有仍是当前轮次才提交首页状态；服务端首页已接管时，本地离线结果默认不再提交。 */
+    private fun commitHome(gen: Long, allowServerReady: Boolean = false, commit: () -> Unit): Boolean =
+        synchronized(homeLock) {
+            if (gen != homeGen) return false
+            if (!allowServerReady && serverHomeReady) return false
+            commit()
+            true
+        }
 
     /** 优先用 PC 放映厅：分类、推荐、搜索、详情全部同源。PC 不在线就完全走本地源。 */
     suspend fun loadServerHome(): Boolean = withContext(Dispatchers.IO) {
@@ -775,23 +808,30 @@ object Repo {
         if (groups.isEmpty()) return@withContext false
         val cats = ServerApi.meta()
         val n = ServerApi.sourceCount()
-        serverGroups = groups
-        serverCategories = cats
-        serverSourceCount = n
-        serverHomeReady = true
-        // 先把分组的正文上屏，再补“最新上线”；后者要汇总全部源，不能挡住首屏。
         val all = groupLanguageVariants(groups.flatMap { it.items })
             .filter { Library.showPrivate || !isPrivateItem(it) }
+        // 服务端首页是一次新轮次：在同一把锁里让在途离线轮次作废并接管首页状态。
+        val gen = synchronized(homeLock) {
+            val g = ++homeGen
+            serverGroups = groups
+            serverCategories = cats
+            serverSourceCount = n
+            serverHomeReady = true
+            if (all.isNotEmpty()) homeItems = all
+            g
+        }
         if (all.isNotEmpty()) {
-            homeItems = all
             // 把今日冷门落盘：下次 PC 不在线时，首页仍显示上次的冷门片单，而不是“最新流”里的足球/短剧。
             cacheCtx?.let { saveCache(it, all, curated = true) }
         }
-        serverFeed = ServerApi.list("home", 1)?.items.orEmpty()
-        if (serverFeed.isNotEmpty()) {
-            val feed = groupLanguageVariants(serverFeed)
+        val feedItems = ServerApi.list("home", 1)?.items.orEmpty()
+        serverFeed = feedItems
+        if (feedItems.isNotEmpty()) {
+            val feed = groupLanguageVariants(feedItems)
                 .filter { Library.showPrivate || !isPrivateItem(it) }
-            if (feed.isNotEmpty()) homeItems = merge(all + feed)
+            if (feed.isNotEmpty()) {
+                commitHome(gen, allowServerReady = true) { homeItems = merge(all + feed) }
+            }
         }
         true
     }
@@ -831,13 +871,16 @@ object Repo {
     }
 
     suspend fun home(t: String = "", force: Boolean = false): List<Item> = coroutineScope {
+        // 每轮本地加载都有编号：晚到的旧轮次、或服务端已接管后的离线结果都不能覆盖当前首页。
+        val gen = beginHomeLoad()
         if (t.isBlank() && !force && homeCache.isNotEmpty() && System.currentTimeMillis() - homeCacheAt < 10 * 60_000L) {
             val safe = groupLanguageVariants(homeCache).filter { Library.showPrivate || !isPrivateItem(it) }
-            homeItems = safe
+            commitHome(gen) { homeItems = safe }
             return@coroutineScope safe
         }
         val src = sources
         val acc = java.util.Collections.synchronizedList(mutableListOf<Item>())
+        homeLoadingCount.incrementAndGet()
         homeLoading = true
         try {
             val jobs = src.map { s ->
@@ -851,19 +894,21 @@ object Repo {
                     }
                     if (part.isNotEmpty()) {
                         acc.addAll(part)
-                        homeItems = merge(acc.toList()).filter { Library.showPrivate || !isPrivateItem(it) }   // 有多少先显示多少
+                        // 有多少先显示多少；但只有本轮仍是当前轮次且服务端没接管时才上屏。
+                        commitHome(gen) {
+                            homeItems = merge(acc.toList()).filter { Library.showPrivate || !isPrivateItem(it) }
+                        }
                     }
                 }
             }
             jobs.awaitAll()
         } finally {
-            homeLoading = false
+            if (homeLoadingCount.decrementAndGet() <= 0) homeLoading = false
         }
-        // PC 放映厅已经先返回时，本地旧结果不再覆盖它。
-        if (serverHomeReady) return@coroutineScope homeItems
         val all = merge(acc.toList())
         val merged = all.filter { Library.showPrivate || !isPrivateItem(it) }
-        homeItems = merged
+        // 提交前再核对轮次/来源：PC 放映厅已先返回时，本地旧结果不再覆盖它。
+        if (!commitHome(gen) { homeItems = merged }) return@coroutineScope homeItems
         nextHomePage = HOME_PAGES + 1
         if (t.isBlank() && all.isNotEmpty()) {
             // 缓存保留完整集合，展示层再按开关隐藏；否则开了私密后缓存里永远没有私密条目。
@@ -890,6 +935,7 @@ object Repo {
     suspend fun loadMore(): Int = coroutineScope {
         if (loadingMore || homeLoading) return@coroutineScope 0
         loadingMore = true
+        val gen = beginHomeLoad()
         try {
             val start = nextHomePage
             val end = start + 1
@@ -908,7 +954,8 @@ object Repo {
             jobs.awaitAll()
             val before = homeItems.size
             val merged = merge(homeItems + acc.toList())
-            homeItems = merged
+            // 拉取期间如果又开了新一轮首页加载，这一页结果已经过时，不再提交。
+            if (!commitHome(gen, allowServerReady = true) { homeItems = merged }) return@coroutineScope 0
             homeCache = merged
             homeCacheAt = System.currentTimeMillis()
             cacheCtx?.let { saveCache(it, merged) }

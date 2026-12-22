@@ -44,15 +44,17 @@ object Library {
         if (prefs != null) return
         val sp = ctx.getSharedPreferences("yingyin_library", Context.MODE_PRIVATE)
         prefs = sp
-        favorites = readItems(sp.getString("favorites", "[]"))
-        history = readHistory(sp.getString("history", "[]"))
+        // 旧版本把「来源 sid:id」当身份，同一部片换个来源就会重复；现在按作品归并键读入并去重。
+        // 旧 JSON 没有 hpic/tags 等新字段也没关系，itemFromJson 会按默认值补齐，旧收藏/历史照样读得出。
+        favorites = readItems(sp.getString("favorites", "[]")).distinctBy { identity(it) }
+        history = readHistory(sp.getString("history", "[]")).distinctBy { identity(it.item) }
         showPrivate = sp.getBoolean("showPrivate", false)
     }
 
-    /** 收藏/历史必须用「片名 + 年份 + 来源 + 源内 id」认人。
-     *  只用片名会把同名同年的两部片合成一部，删一个连另一个也没了。 */
-    fun identity(item: Item): String =
-        listOf(norm(baseTitle(item.name)), item.year.take(4), item.sid, item.id).joinToString("|")
+    /** 收藏/历史按「作品」认人：归一化片名 + 年份 + 粗分类，与首页归并共用 itemKey。
+     *  不再带来源 sid/源内 id —— 归并后的主来源会随返回顺序变化，带来源会让同一部片换源后收藏/历史对不上。
+     *  粗分类用来区分同名同年的剧版/动画版；旧记录没有额外字段，读入时现算即可兼容。 */
+    fun identity(item: Item): String = itemKey(item)
 
     fun isFavorite(item: Item): Boolean =
         favorites.any { identity(it) == identity(item) }
@@ -174,64 +176,110 @@ object Library {
         return arr
     }
 
-    private fun itemJson(item: Item): JSONObject = JSONObject().apply {
-        put("id", item.id)
-        put("sid", item.sid)
-        put("name", item.name)
-        put("pic", item.pic)
-        put("year", item.year)
-        put("remarks", item.remarks)
-        put("type", item.type)
-        put("area", item.area)
-        put("score", item.score)
-        put("srcs", item.srcs)
-        put("lang", item.lang)
-        put("alts", JSONArray().apply {
-            item.alts.forEach { (s, id) -> put(JSONArray().put(s).put(id)) }
-        })
-        put("altLangs", JSONObject().apply {
-            item.altLangs.forEach { (k, v) -> put(k, v) }
-        })
-        put("entries", JSONArray().apply {
-            item.entries.forEach { e ->
-                put(JSONObject().apply {
-                    put("s", e.s)
-                    put("id", e.id)
-                    put("name", e.name)
-                })
-            }
-        })
+    /**
+     * 收藏/历史 Item 的落盘字段快照：JSON 只是传输层，字段读写都经过这对纯函数。
+     * 单测因此不用依赖 Android 的 JSONObject 就能验证往返；新增展示字段时也只需改这一处。
+     */
+    internal fun itemToSnapshot(item: Item): Map<String, Any?> = linkedMapOf(
+        "id" to item.id,
+        "sid" to item.sid,
+        "name" to item.name,
+        "pic" to item.pic,
+        "hpic" to item.hpic,
+        "year" to item.year,
+        "remarks" to item.remarks,
+        "type" to item.type,
+        "area" to item.area,
+        "score" to item.score,
+        "srcs" to item.srcs,
+        "lang" to item.lang,
+        "tags" to item.tags,
+        "alts" to item.alts.map { listOf(it.first, it.second) },
+        "altLangs" to item.altLangs.toMap(),
+        "entries" to item.entries.map { linkedMapOf("s" to it.s, "id" to it.id, "name" to it.name) }
+    )
+
+    /** 旧记录缺少的字段（hpic/tags 等）按默认值补空，不要求先迁移 JSON。 */
+    internal fun itemFromSnapshot(m: Map<String, Any?>): Item = Item(
+        id = m["id"] as? String ?: "",
+        sid = m["sid"] as? String ?: "",
+        name = m["name"] as? String ?: "",
+        pic = m["pic"] as? String ?: "",
+        hpic = m["hpic"] as? String ?: "",
+        year = m["year"] as? String ?: "",
+        remarks = m["remarks"] as? String ?: "",
+        type = m["type"] as? String ?: "",
+        area = m["area"] as? String ?: "",
+        score = (m["score"] as? Number)?.toDouble() ?: 0.0,
+        srcs = (m["srcs"] as? Number)?.toInt() ?: 1,
+        lang = m["lang"] as? String ?: "",
+        tags = m["tags"] as? String ?: "",
+        alts = (m["alts"] as? List<*>)?.mapNotNull { row ->
+            val p = row as? List<*> ?: return@mapNotNull null
+            (p.getOrNull(0)?.toString() ?: "") to (p.getOrNull(1)?.toString() ?: "")
+        } ?: emptyList(),
+        altLangs = (m["altLangs"] as? Map<*, *>)?.entries?.mapNotNull { e ->
+            val k = e.key?.toString() ?: return@mapNotNull null
+            k to (e.value?.toString() ?: "")
+        }?.toMap() ?: emptyMap(),
+        entries = (m["entries"] as? List<*>)?.mapNotNull { row ->
+            val e = row as? Map<*, *> ?: return@mapNotNull null
+            EntryRef(
+                s = (e["s"] as? Number)?.toInt() ?: 0,
+                id = e["id"] as? String ?: "",
+                name = e["name"] as? String ?: ""
+            )
+        } ?: emptyList()
+    )
+
+    private fun toJsonValue(v: Any?): Any = when (v) {
+        null -> JSONObject.NULL
+        is Map<*, *> -> JSONObject().apply { v.forEach { (k, x) -> put(k.toString(), toJsonValue(x)) } }
+        is List<*> -> JSONArray().apply { v.forEach { put(toJsonValue(it)) } }
+        else -> v
     }
 
-    private fun itemFromJson(j: JSONObject): Item = Item(
-        id = j.optString("id"),
-        sid = j.optString("sid"),
-        name = j.optString("name"),
-        pic = j.optString("pic"),
-        year = j.optString("year"),
-        remarks = j.optString("remarks"),
-        type = j.optString("type"),
-        area = j.optString("area"),
-        score = j.optDouble("score", 0.0),
-        srcs = j.optInt("srcs", 1),
-        lang = j.optString("lang"),
-        alts = buildList {
+    private fun itemJson(item: Item): JSONObject = JSONObject().apply {
+        itemToSnapshot(item).forEach { (k, v) -> put(k, toJsonValue(v)) }
+    }
+
+    private fun itemFromJson(j: JSONObject): Item {
+        val alts = buildList {
             val arr = j.optJSONArray("alts") ?: JSONArray()
             for (i in 0 until arr.length()) {
                 val p = arr.optJSONArray(i) ?: continue
-                add(p.optString(0) to p.optString(1))
+                add(listOf(p.optString(0), p.optString(1)))
             }
-        },
-        altLangs = buildMap {
+        }
+        val altLangs = buildMap {
             val o = j.optJSONObject("altLangs") ?: JSONObject()
             o.keys().forEach { k -> put(k, o.optString(k)) }
-        },
-        entries = buildList {
+        }
+        val entries = buildList {
             val arr = j.optJSONArray("entries") ?: JSONArray()
             for (i in 0 until arr.length()) {
                 val e = arr.optJSONObject(i) ?: continue
-                add(EntryRef(e.optInt("s"), e.optString("id"), e.optString("name")))
+                add(mapOf("s" to e.optInt("s"), "id" to e.optString("id"), "name" to e.optString("name")))
             }
         }
-    )
+        // 旧记录没有 hpic/tags 字段：optString 返回空串，展示层自动回退到 pic / type。
+        return itemFromSnapshot(mapOf(
+            "id" to j.optString("id"),
+            "sid" to j.optString("sid"),
+            "name" to j.optString("name"),
+            "pic" to j.optString("pic"),
+            "hpic" to j.optString("hpic"),
+            "year" to j.optString("year"),
+            "remarks" to j.optString("remarks"),
+            "type" to j.optString("type"),
+            "area" to j.optString("area"),
+            "score" to j.optDouble("score", 0.0),
+            "srcs" to j.optInt("srcs", 1),
+            "lang" to j.optString("lang"),
+            "tags" to j.optString("tags"),
+            "alts" to alts,
+            "altLangs" to altLangs,
+            "entries" to entries
+        ))
+    }
 }

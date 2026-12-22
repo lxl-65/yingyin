@@ -1,7 +1,7 @@
 {
-  "versionCode": 30,
-  "versionName": "0.3.25",
+  "versionCode": 31,
+  "versionName": "0.3.26",
   "updated": "2026-12-22",
   "apk": "https://lxl-65.github.io/yingyin/yingyin-latest.apk",
-  "notes": "修列表和搜索：筛选后也能翻页、翻页不再重复漏片；搜索认演员/类型等字段（看源站支持）；评分↑不再把没评分的排最前；断网时筛选会继续用手机本地源补页。"
+  "notes": "修了一轮稳定性：同名不同作品不再混成一条；收藏/历史换线路也不丢、高清图和标签保住；更新检查会挑最新清单。"
 }
