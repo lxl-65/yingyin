@@ -47,7 +47,27 @@ data class Source(
     }
 }
 
-data class EntryRef(val s: Int, val id: String, val name: String = "")
+data class EntryRef(val s: Int, val id: String, val name: String = "", val key: String = "", val api: String = "")
+
+/** 服务端 entries 的 s 是「服务端源表」下标；App 的 sources 顺序可能不同（内置源不含 xj、自定义源排最前），
+ *  直接按 s 取会取错源。优先按 api 匹配，其次按 key；带标识却对不上（如 xj 专线不在 App 源表）时返回 null 跳过，
+ *  只有 api/key 都没有的旧条目或本地条目才退回下标。 */
+fun pickEntrySource(sources: List<Source>, s: Int, api: String = "", key: String = ""): Source? {
+    val norm = api.trim().trimEnd('/').lowercase()
+    if (norm.isNotEmpty()) {
+        sources.firstOrNull { it.api.trim().trimEnd('/').lowercase() == norm }?.let { return it }
+        return sources.firstOrNull { key.isNotBlank() && it.key == key }
+    }
+    if (key.isNotBlank()) return sources.firstOrNull { it.key == key }
+    return sources.getOrNull(s)
+}
+
+/** 分类分页第 page 页该抓哪个子分类的第几页：子分类按 slot 轮转，避免固定抓第一页导致重复/漏。 */
+fun categorySlot(ids: List<String>, page: Int): Pair<String, Int> {
+    val slot = (page - 1).coerceAtLeast(0)
+    if (ids.isEmpty()) return "" to page
+    return ids[slot % ids.size] to (1 + slot / ids.size)
+}
 
 /** 测试自定义源的结果：不抛异常，直接把可读结论给界面。 */
 data class SourceTest(val ok: Boolean, val message: String, val ms: Long = 0L)
@@ -1102,9 +1122,7 @@ object Repo {
             val ids = s.subtypes(key).ifEmpty { listOfNotNull(s.cats[key]).filter { it.isNotBlank() } }
             // 每个子分类各有自己的页码：按 slot 轮转（和网页端服务端同一套思路），
             // 原来「子分类跟着页码换、页码又等于当前页」会让第 3 页以后各种重复/漏。
-            val slot = page - 1
-            val t = if (ids.isEmpty()) "" else ids[slot % ids.size]
-            val subPage = if (ids.isEmpty()) page else 1 + slot / ids.size
+            val (t, subPage) = categorySlot(ids, page)
             listOf(
                 async(Dispatchers.IO) {
                     val raw = withTimeoutOrNull(4_000) {
@@ -1299,17 +1317,26 @@ object Repo {
         val online = ServerApi.probe()
         val xjJob = async(Dispatchers.IO) { if (online) xjLines(item) else emptyList() }
         val byKey = sources.associateBy { it.key }
+        val normApi = { a: String -> a.trim().trimEnd('/').lowercase() }
+        val byApi = sources.associateBy { normApi(it.api) }
+        // 服务端条目的 sid / alts 是「服务端源表下标」字符串，App 的源表顺序可能不同（少了 xj、自定义源排最前），
+        // 用 /api/meta 缓存的 下标→api 表换算成 App 里的源 key；换算不出来才退回原样（本地源条目 sid 本来就是 key）。
+        fun keyOfServerIdx(sid: String): String? {
+            val idx = sid.toIntOrNull() ?: return null
+            val api = ServerApi.apiForIndex(idx) ?: return null
+            return byApi[normApi(api)]?.key
+        }
 
         val tries = buildList<Triple<String, String, String>> {
             if (item.sid.isNotBlank() && item.id.isNotBlank()) {
-                add(Triple(item.sid, item.id, langOf(item.name)))
+                add(Triple(keyOfServerIdx(item.sid) ?: item.sid, item.id, langOf(item.name)))
             }
             item.alts.forEach { (sid, id) ->
-                add(Triple(sid, id, item.altLangs["$sid:$id"].orEmpty()))
+                add(Triple(keyOfServerIdx(sid) ?: sid, id, item.altLangs["$sid:$id"].orEmpty()))
             }
             item.entries.forEach { e ->
                 if (e.id.isNotBlank()) {
-                    sources.getOrNull(e.s)?.let { add(Triple(it.key, e.id, "")) }
+                    pickEntrySource(sources, e.s, e.api, e.key)?.let { add(Triple(it.key, e.id, "")) }
                 }
             }
         }.filter { it.second.isNotBlank() }.distinctBy { it.first to it.second }
@@ -1332,7 +1359,7 @@ object Repo {
         var details = direct
         // 源站 id 失效时，再用片名在其它源里找一次；仍是并行，最多 5.5 秒。
         if (details.isEmpty()) {
-            details = sources.filter { it.key != item.sid }.map { s ->
+            details = sources.filter { it.key != (tries.firstOrNull()?.first ?: item.sid) }.map { s ->
                 async(Dispatchers.IO) {
                     val raw = fetch(detailHttp, Cms.url(s.api, wd = item.name)) ?: return@async null
                     val hit = Cms.parseList(raw, s.key)

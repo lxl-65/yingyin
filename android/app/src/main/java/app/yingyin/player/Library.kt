@@ -196,7 +196,7 @@ object Library {
         "tags" to item.tags,
         "alts" to item.alts.map { listOf(it.first, it.second) },
         "altLangs" to item.altLangs.toMap(),
-        "entries" to item.entries.map { linkedMapOf("s" to it.s, "id" to it.id, "name" to it.name) }
+        "entries" to item.entries.map { linkedMapOf("s" to it.s, "id" to it.id, "name" to it.name, "key" to it.key, "api" to it.api) }
     )
 
     /** 旧记录缺少的字段（hpic/tags 等）按默认值补空，不要求先迁移 JSON。 */
@@ -227,7 +227,9 @@ object Library {
             EntryRef(
                 s = (e["s"] as? Number)?.toInt() ?: 0,
                 id = e["id"] as? String ?: "",
-                name = e["name"] as? String ?: ""
+                name = e["name"] as? String ?: "",
+                key = e["key"] as? String ?: "",
+                api = e["api"] as? String ?: ""
             )
         } ?: emptyList()
     )

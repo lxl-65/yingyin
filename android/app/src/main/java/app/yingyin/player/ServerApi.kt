@@ -65,6 +65,9 @@ object ServerApi {
     @Volatile var authRequired = false
         private set
 
+    /** 服务端源表 下标→api（/api/meta 刷新）：服务端 entries 的 s 是服务端源表下标，App 源表顺序不同。 */
+    private val idxApi = java.util.concurrent.ConcurrentHashMap<Int, String>()
+
     fun init(ctx: Context) {
         val sp: SharedPreferences = ctx.getSharedPreferences("yingyin_server", Context.MODE_PRIVATE)
         sp.getString("server_base", null)?.takeIf { it.isNotBlank() }?.let { SERVER_BASE = it }
@@ -242,7 +245,12 @@ object ServerApi {
                 val e = entries.optJSONObject(i) ?: continue
                 val s = e.optInt("s", -1)
                 val id = e.optString("id")
-                if (s >= 0 && id.isNotEmpty()) add(EntryRef(s, id, e.optString("name")))
+                if (s >= 0 && id.isNotEmpty()) {
+                    // 新服务端直接带 key/api；老服务端只有 s，用 /api/meta 缓存的下标→api 表补上，
+                    // 这样 Data.detail 的本地兜底不会因为 App 源表顺序不同而抓错源。
+                    val api = e.optString("api").ifBlank { idxApi[s].orEmpty() }
+                    add(EntryRef(s, id, e.optString("name"), e.optString("key"), api))
+                }
             }
         }
         val first = refs.firstOrNull()
@@ -270,17 +278,30 @@ object ServerApi {
     suspend fun meta(): List<ServerCategory> {
         val raw = get("/api/meta") ?: return emptyList()
         return try {
-            val arr = JSONObject(raw).optJSONArray("cats") ?: return emptyList()
+            val o = JSONObject(raw)
+            // 记下服务端源表 下标→api：服务端 entries 的 s 是这张表的下标，App 自己的源表顺序不一样。
+            o.optJSONArray("sources")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val s = arr.optJSONObject(i) ?: continue
+                    val idx = s.optInt("i", -1)
+                    val api = s.optString("api")
+                    if (idx >= 0 && api.isNotBlank()) idxApi[idx] = api
+                }
+            }
+            val arr = o.optJSONArray("cats") ?: return emptyList()
             buildList {
                 for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    add(ServerCategory(o.optString("key"), o.optString("name"), o.optBoolean("hidden", false)))
+                    val c = arr.optJSONObject(i) ?: continue
+                    add(ServerCategory(c.optString("key"), c.optString("name"), c.optBoolean("hidden", false)))
                 }
             }
         } catch (_: Exception) {
             emptyList()
         }
     }
+
+    /** 服务端源表下标 → 源 api（来自最近一次 /api/meta；没有就返回 null，调用方退回下标）。 */
+    fun apiForIndex(idx: Int): String? = idxApi[idx]
 
     suspend fun sourceCount(): Int {
         val raw = get("/api/meta") ?: return 0

@@ -128,4 +128,35 @@ class CoreLogicTest {
         val badSkipped = buildPlayCandidates(listOf(a, line("csrc", "正片", bad = true)), preferredLine = 0, epIdx = 0)
         assertEquals(listOf("asrc"), badSkipped.map { it.from })
     }
+
+    // ---- 来源下标错位（评审第四节风险 2）与分页 slot（第四节风险 4） ----
+
+    @Test fun serverEntryIndexResolvesByApiNotPosition() {
+        // 服务端源表第 21 位是 xj，App 的源表没有 xj，第 21 位是 ffzytv：按 s 直接取会抓错源
+        val appSources = (0 until 26).map { i -> Source("k$i", "源$i", "https://api$i.example.com/api.php/provide/vod") }
+        val picked = pickEntrySource(appSources, s = 21, api = "https://api21.example.com/api.php/provide/vod/")
+        assertEquals("k21", picked?.key)
+        // 带 api 就按 api 找，哪怕下标完全不对（例如服务端源表多了/少了源）
+        val byApi = pickEntrySource(appSources, s = 3, api = "https://api7.example.com/api.php/provide/vod")
+        assertEquals("k7", byApi?.key)
+        // 带 api 但 App 源表里没有这个源（例如 xj 专线）：宁可跳过，也不能按下标抓成别的源
+        assertNull(pickEntrySource(appSources, s = 21, api = "http://127.0.0.1:8899/api/xjcms", key = "xj"))
+        // 只有 key 能对上时按 key
+        assertEquals("k21", pickEntrySource(appSources, s = 2, key = "k21")?.key)
+        // 没有 api/key 的旧条目才退回下标
+        assertEquals("k3", pickEntrySource(appSources, s = 3)?.key)
+        // 自定义源排最前导致整体右移，也能靠 api 找回
+        val withCustom = listOf(Source("c0", "自定义", "https://my.example.com/api.php/provide/vod")) + appSources
+        assertEquals("k21", pickEntrySource(withCustom, s = 21, api = "https://api21.example.com/api.php/provide/vod")?.key)
+    }
+
+    @Test fun categorySlotRotatesSubCategoriesWithOwnPageNumbers() {
+        val ids = listOf("1", "2", "3")
+        assertEquals("1" to 1, categorySlot(ids, 1))
+        assertEquals("2" to 1, categorySlot(ids, 2))
+        assertEquals("3" to 1, categorySlot(ids, 3))
+        assertEquals("1" to 2, categorySlot(ids, 4))
+        assertEquals("2" to 2, categorySlot(ids, 5))
+        assertEquals("" to 7, categorySlot(emptyList(), 7))
+    }
 }
