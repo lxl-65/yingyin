@@ -495,6 +495,16 @@ object Repo {
         sourcePrefs = ctx.applicationContext.getSharedPreferences("yingyin_sources", Context.MODE_PRIVATE)
         loadCustomSources()
         sources = mergeSources(SEED)
+        // 远程订阅成功时落盘一份快照；断网重启时先读回它，不能掉回内置种子源。
+        sourcePrefs?.getString("subSnapshot", null)?.let { snap ->
+            parseSub(snap)?.takeIf { it.isNotEmpty() }?.let { list ->
+                syncedSources = list
+                sources = mergeSources(list)
+                val at = sourcePrefs?.getLong("subAt", 0L) ?: 0L
+                val whenText = if (at > 0L) java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA).format(java.util.Date(at)) else "上次"
+                subState = "上次订阅 · ${sources.size} 个源（$whenText）"
+            }
+        }
         val sp = ctx.getSharedPreferences("yingyin", Context.MODE_PRIVATE)
         val raw = sp.getString("home", null) ?: return
         homeCacheAt = sp.getLong("homeAt", 0L)
@@ -520,6 +530,14 @@ object Repo {
                     altLangs = buildMap {
                         val a = j.optJSONObject("altLangs") ?: JSONObject()
                         a.keys().forEach { k -> put(k, a.optString(k)) }
+                    },
+                    // 首页缓存也要存完整来源身份；否则重启离线后详情只能退化成按片名重新搜索。
+                    entries = buildList {
+                        val e = j.optJSONArray("entries") ?: org.json.JSONArray()
+                        for (ei in 0 until e.length()) {
+                            val o = e.optJSONObject(ei) ?: continue
+                            add(EntryRef(o.optInt("s", -1), o.optString("id"), o.optString("name"), o.optString("key"), o.optString("api")))
+                        }
                     }
                 )
             }
@@ -581,6 +599,13 @@ object Repo {
                     })
                     put("altLangs", JSONObject().apply {
                         it.altLangs.forEach { (k, v) -> put(k, v) }
+                    })
+                    put("entries", org.json.JSONArray().apply {
+                        it.entries.forEach { e ->
+                            put(JSONObject().apply {
+                                put("s", e.s); put("id", e.id); put("name", e.name); put("key", e.key); put("api", e.api)
+                            })
+                        }
                     })
                 })
             }
@@ -785,11 +810,36 @@ object Repo {
                 synchronized(searchCacheLock) { searchCache.clear() }
                 subState = "远程订阅 · ${sources.size} 个源"
                 homeCacheAt = 0L   // 源变了，首页缓存作废
+                persistSubSnapshot(syncedSources!!)
                 return@withContext true
             }
         }
-        subState = "内置源 · ${sources.size} 个（订阅不可达）"
+        // 订阅拿不到时保留上次成功的快照（内存或磁盘），既不回退种子，也告诉用户是旧数据。
+        val kept = syncedSources?.size ?: 0
+        subState = if (kept > 0) "上次订阅 · $kept 个源（订阅不可达）" else "内置源 · ${sources.size} 个（订阅不可达）"
         false
+    }
+
+    /** 把最近一次有效订阅按 parseSub 认得的格式落盘，断网重启可直接恢复。 */
+    private fun persistSubSnapshot(list: List<Source>) {
+        try {
+            val arr = JSONArray()
+            list.forEach { s ->
+                arr.put(JSONObject().apply {
+                    put("key", s.key); put("name", s.name); put("display_name", s.name); put("api", s.api)
+                    put("ms", s.ms); put("host", "")
+                    put("cats", JSONObject().apply { s.cats.forEach { (k, v) -> put(k, v) } })
+                    put("map", JSONObject().apply {
+                        s.typeMap.split(',').forEach { row ->
+                            val p = row.split(':', limit = 2)
+                            if (p.size == 2 && p[1].isNotBlank()) put(p[0], p[1])
+                        }
+                    })
+                })
+            }
+            sourcePrefs?.edit()?.putString("subSnapshot", JSONObject().put("sources", arr).toString())
+                ?.putLong("subAt", System.currentTimeMillis())?.apply()
+        } catch (_: Exception) { }
     }
 
     suspend fun checkUpdate(urls: List<String>): UpdateInfo? = withContext(Dispatchers.IO) {
@@ -1025,16 +1075,17 @@ object Repo {
         val key = norm(q)
         cachedSearch(key)?.let { return it }
 
-        // 电脑在线时优先用 PC 的 /api/search：搜的是 27 个源，结果和网页端一致，
-        // 也顺带把顶栏“一次搜 N 个源”校准到服务端数量；连不上再退回手机 26 源。
+        // 电脑在线时也用 /api/search 搜全网；但手机上新加的自定义源不在 PC 源表里，
+        // 必须同时在本机查这几条，再和服务端结果归并，否则在线时自定义源搜不到。
         if (ServerApi.probe()) {
             ServerApi.sourceCount().takeIf { it > 0 }?.let { serverSourceCount = it }
             val sr = ServerApi.search(q)
-            if (sr != null && sr.items.isNotEmpty()) {
+            if (sr != null && (sr.items.isNotEmpty() || sr.partial)) {
                 var clean = filterSearchRelevant(sr.items, q)
+                var settled = !sr.partial
                 if (sr.partial) {
-                    // 服务端到点先给了一部分源：先上屏但只短缓存 15 秒，再等几秒拿完整结果；
-                    // 以前这里把 partial 当完整结果缓存 10 分钟，用户会一直看到缺条目的搜索页。
+                    // 服务端到点先给了一部分源（可能暂时是空的）：先上屏但只短缓存 15 秒，
+                    // 再等几秒拿完整结果；不能把空的部分结果当最终结果缓存 10 分钟。
                     onPartial(clean)
                     putSearchCache(key, clean, 15_000L)
                     var cur: ServerSearch? = sr
@@ -1049,10 +1100,15 @@ object Repo {
                         cur = nxt
                         tries++
                     }
-                    if (cur != null && !cur.partial) putSearchCache(key, clean)
-                    return clean
+                    settled = cur != null && !cur.partial
                 }
-                putSearchCache(key, clean)
+                if (customSources.isNotEmpty()) {
+                    val extra = searchInSources(customSources, q, if (sr.partial) onPartial else { _ -> })
+                    clean = merge(clean + extra)
+                    clean = filterSearchRelevant(clean, q)
+                    onPartial(clean)
+                }
+                if (settled) putSearchCache(key, clean) else putSearchCache(key, clean, 15_000L)
                 return clean
             }
         }
@@ -1062,30 +1118,37 @@ object Repo {
         )
         if (snapshot.isEmpty()) return emptyList()
 
-        val found = supervisorScope {
-            val acc = java.util.Collections.synchronizedList(mutableListOf<Item>())
-            val jobs = snapshot.map { s ->
-                async(Dispatchers.IO) {
-                    val raw = withTimeoutOrNull(3_800) {
-                        fetchAsync(searchHttp, Cms.url(s.api, wd = q))
-                    }
-                    val page = Cms.parseList(raw, s.key)
-                    if (page.isNotEmpty()) {
-                        acc.addAll(page)
-                        val partial = filterSearchRelevant(merge(acc.toList()), q)
-                        try {
-                            withContext(Dispatchers.Main) { onPartial(partial) }
-                        } catch (_: Throwable) {
-                            // 页面已经退出时不必让整轮搜索失败
-                        }
+        val found = searchInSources(snapshot, q, onPartial)
+        putSearchCache(key, found)
+        return found
+    }
+
+    /** 对指定源做一次本机全源搜索；PC 在线只用来补自定义源，离线用于全部源。 */
+    private suspend fun searchInSources(
+        list: List<Source>,
+        q: String,
+        onPartial: (List<Item>) -> Unit
+    ): List<Item> = supervisorScope {
+        val acc = java.util.Collections.synchronizedList(mutableListOf<Item>())
+        val jobs = list.map { s ->
+            async(Dispatchers.IO) {
+                val raw = withTimeoutOrNull(3_800) {
+                    fetchAsync(searchHttp, Cms.url(s.api, wd = q))
+                }
+                val page = Cms.parseList(raw, s.key)
+                if (page.isNotEmpty()) {
+                    acc.addAll(page)
+                    val partial = filterSearchRelevant(merge(acc.toList()), q)
+                    try {
+                        withContext(Dispatchers.Main) { onPartial(partial) }
+                    } catch (_: Throwable) {
+                        // 页面已经退出时不必让整轮搜索失败
                     }
                 }
             }
-            jobs.awaitAll()
-            filterSearchRelevant(merge(acc.toList()), q)
         }
-        putSearchCache(key, found)
-        return found
+        jobs.awaitAll()
+        filterSearchRelevant(merge(acc.toList()), q)
     }
 
     /**
@@ -1098,24 +1161,34 @@ object Repo {
         genre: String = "",
         area: String = "",
         year: String = "",
-        onPartial: ((ServerPage) -> Unit)? = null
+        onPartial: ((ServerPage) -> Unit)? = null,
+        customOnly: Boolean = false
     ): ServerPage = supervisorScope {
         val includePrivate = Library.showPrivate
-        if (key == "home" || key == "all") {
+        if ((key == "home" || key == "all") && !customOnly) {
             // 首页本身已经拉 1..HOME_PAGES；后续页从 HOME_PAGES+1 开始，避免“加载更多”永远重复第一页。
             val all = if (page <= 1) home() else homePage(page + HOME_PAGES - 1)
             val filtered = filterFacets(all, genre, area, year)
             // 离线直连：没有服务端回应数可言，alive 记 0 不拿本地源总数顶替；UI 用 offline 标「离线源」
             return@supervisorScope ServerPage(filtered, 0, sources.size, page, facetsFor(filtered), offline = true)
         }
-        if (key == "private") {
+        if (key == "private" && !customOnly) {
             // 私密分类绕过首页缓存：缓存可能是 showPrivate=false 时生成的，不能拿它当私密列表。
-            val all = if (includePrivate) home(force = true).filter { categoryKeyOf(it) == "private" } else emptyList()
+            // 翻页必须按页码取不同批量，否则下一页永远是同一批私密条目。
+            val all = if (includePrivate) {
+                val raw = if (page <= 1) home(force = true) else homePage(page + HOME_PAGES - 1)
+                raw.filter { categoryKeyOf(it) == "private" }
+            } else emptyList()
             val filtered = filterFacets(all, genre, area, year)
-            return@supervisorScope ServerPage(filtered, 0, sources.size, page, facetsFor(filtered), offline = true)
+            return@supervisorScope ServerPage(filtered, 0, sources.size, page, facetsFor(filtered), offline = true, hasMore = page < 20)
         }
 
-        val active = sources.filter { it.subtypes(key).isNotEmpty() || it.cats.containsKey(key) }.ifEmpty { sources }
+        val active = (if (customOnly) customSources else sources).let { list ->
+            if (customOnly) list else list.filter { it.subtypes(key).isNotEmpty() || it.cats.containsKey(key) }.ifEmpty { list }
+        }
+        if (active.isEmpty()) {
+            return@supervisorScope ServerPage(emptyList(), 0, if (customOnly) customSources.size else sources.size, page, ServerFacets(), offline = true, hasMore = false)
+        }
         val acc = java.util.Collections.synchronizedList(mutableListOf<Item>())
         val aliveSet = java.util.Collections.synchronizedSet(mutableSetOf<String>())
         val callback = onPartial
@@ -1151,7 +1224,9 @@ object Repo {
         jobs.awaitAll()
         val safe = acc.toList().filter { includePrivate || !isPrivateItem(it) }
         val base = merge(safe)
-        ServerPage(filterFacets(base, genre, area, year), aliveSet.size, sources.size, page, facetsFor(base), offline = true)
+        // 离线分页不知道源站何时到底：保留 hasMore 让上层按页数上限推进，
+        // 空页可能只是这一批子分类没有匹配，下一批仍有内容。
+        ServerPage(filterFacets(base, genre, area, year), aliveSet.size, sources.size, page, facetsFor(base), offline = true, hasMore = page < 20)
     }
 
     /** 搜索相关性：正片优先，1.0 分切片/解说/衍生短剧不进列表。 */
@@ -1267,7 +1342,8 @@ object Repo {
         }
     }
 
-    /** 详情页只探测每条线路的第一集：能连上就排前面，连不上标坏，避免第一源就是死链。 */
+    /** 详情页逐条线路探测第一集：媒体内容真像视频才算推荐（只看 HTTP 200 会把网页/报错页当线路），
+     *  每条探测都有超时，整体再加总上限，不让最慢的线路拖住整页。 */
     private suspend fun probeLines(lines: List<Line>): List<Line> = supervisorScope {
         lines.map { line ->
             async(Dispatchers.IO) {
@@ -1280,7 +1356,19 @@ object Repo {
                         .header("User-Agent", UA)
                         .apply { if (!ep.url.contains(".m3u8", true)) header("Range", "bytes=0-1023") }
                         .build()
-                    probeHttp.newCall(req).execute().use { r -> r.code in 200..399 }
+                    probeHttp.newCall(req).execute().use { r ->
+                        if (r.code !in 200..399) false
+                        else {
+                            val ct = r.header("Content-Type")?.lowercase().orEmpty()
+                            val peek = try { r.peekBody(1024).string() } catch (_: Throwable) { "" }
+                            val m3u8 = ep.url.contains(".m3u8", true) || ct.contains("mpegurl")
+                            when {
+                                m3u8 -> peek.contains("#EXTM3U")
+                                ct.startsWith("video/") || ct.contains("octet-stream") || ct.contains("mp4") -> peek.isNotEmpty() && !peek.trimStart().startsWith("<")
+                                else -> peek.isNotEmpty() && !peek.trimStart().startsWith("<") && (peek.contains("#EXTM3U") || looksMedia(ep.url))
+                            }
+                        }
+                    }
                 } catch (_: Exception) {
                     false
                 }
@@ -1359,16 +1447,38 @@ object Repo {
 
         var details = direct
         // 源站 id 失效时，再用片名在其它源里找一次；仍是并行，最多 5.5 秒。
+        // 按片名兜底最怕同名不同片：优先精确同名，并核对年份和粗类别，冲突的候选直接不要。
         if (details.isEmpty()) {
             details = sources.filter { it.key != (tries.firstOrNull()?.first ?: item.sid) }.map { s ->
                 async(Dispatchers.IO) {
                     val raw = fetch(detailHttp, Cms.url(s.api, wd = item.name)) ?: return@async null
-                    val hit = Cms.parseList(raw, s.key)
-                        .firstOrNull {
-                            val a = norm(it.name)
-                            val b = norm(item.name)
-                            a == b || a.contains(b) || b.contains(a)
-                        } ?: return@async null
+                    val list = Cms.parseList(raw, s.key)
+                    fun kindOf(t: String): String {
+                        val x = t.trim()
+                        return when {
+                            x.isBlank() -> ""
+                            Regex("动漫|动画").containsMatchIn(x) -> "anime"
+                            Regex("综艺|真人秀|晚会").containsMatchIn(x) -> "show"
+                            x.contains("剧") -> "tv"
+                            Regex("片|电影").containsMatchIn(x) -> "movie"
+                            else -> ""
+                        }
+                    }
+                    val wantYear = item.year.take(4)
+                    val wantKind = kindOf(item.type)
+                    val candidates = list.mapNotNull { hit ->
+                        val a = norm(hit.name)
+                        val b = norm(item.name)
+                        val exact = a == b
+                        if (!exact && !(a.contains(b) || b.contains(a))) return@mapNotNull null
+                        val hitYear = hit.year.take(4)
+                        if (wantYear.length == 4 && hitYear.length == 4 && wantYear != hitYear) return@mapNotNull null
+                        val hk = kindOf(hit.type)
+                        if (wantKind.isNotEmpty() && hk.isNotEmpty() && wantKind != hk) return@mapNotNull null
+                        val score = (if (exact) 4 else 0) + (if (hitYear == wantYear) 2 else 0) + (if (hk == wantKind) 1 else 0)
+                        score to hit
+                    }
+                    val hit = candidates.maxByOrNull { it.first }?.second ?: return@async null
                     fetch(detailHttp, Cms.url(s.api, ids = hit.id))?.let { Cms.parseDetail(it, s.key) }
                 }
             }.awaitAll().filterNotNull().filter { it.lines.isNotEmpty() }
@@ -1377,6 +1487,8 @@ object Repo {
         val xj = xjJob.await()
         val merged = combineDetails(item, details + if (xj.isEmpty()) emptyList() else listOf(Detail(item, xj, "")))
         if (merged == null) return@supervisorScope if (xj.isEmpty()) null else Detail(item, xj, "")
-        merged.copy(lines = rankLines(probeLines(merged.lines)))
+        // 线路探测总等待上限 4.5 秒：超时的先按已有顺序（直链优先）展示，不让全部线路等最慢的一条。
+        val probed = withTimeoutOrNull(4500) { probeLines(merged.lines) } ?: merged.lines
+        merged.copy(lines = rankLines(probed))
     }
 }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 34,
-  "versionName": "0.3.29",
+  "versionCode": 35,
+  "versionName": "0.3.30",
   "updated": "2026-12-22",
   "apk": "https://lxl-65.github.io/yingyin/yingyin-latest.apk",
-  "notes": "修复：加载更多失败可点重试（不再突然切到本地源）；服务端失败源计数按源算，不再超过源总数。"
+  "notes": "修复：分页余量不丢失、筛选空页继续翻；自定义源在线可用；切线后下一集按实际线路对齐、暂停切线保持暂停；离线详情/订阅缓存更可靠；更新弹窗稍后与忽略分开；片库可重载、体检与片单匹配口径统一。"
 }

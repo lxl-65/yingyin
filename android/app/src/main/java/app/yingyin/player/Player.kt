@@ -130,6 +130,8 @@ fun PlayerScreen(
     // 卡顿看门狗：缓冲时看播放位置是否还在走，而不是只看「位置是不是 0」。
     var lastSeenPos by remember { mutableLongStateOf(-1L) }
     var stalledSince by remember { mutableLongStateOf(0L) }
+    // 切线路/换集时是否继续播放：用户在暂停状态切线路或自动切线，不能偷偷恢复成播放。
+    var wantPlay by remember { mutableStateOf(true) }
 
     var controlsVisible by remember { mutableStateOf(true) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -155,13 +157,25 @@ fun PlayerScreen(
 
     BackHandler { onBack() }
 
+    /** 下一集要按「正在播放的那条线路」的集序找：自动切线后候选来自另一条线路，
+     *  各线路集序可能不同（缺集/多花絮），沿用原线路下标会重复或跳过一集。 */
+    fun nextInCurrentLine(): Pair<Int, Line>? {
+        val cur = candidates.getOrNull(ci) ?: candidates.firstOrNull() ?: return null
+        val line = lines.getOrNull(cur.lineIdx) ?: return null
+        val key = epKeyOf(cur.ep.name)
+        val at = line.eps.indexOfFirst { epKeyOf(it.name) == key }
+            .let { if (it >= 0) it else line.eps.indexOfFirst { it.url == cur.ep.url } }
+        if (at < 0 || at + 1 >= line.eps.size) return null
+        return (at + 1) to line
+    }
+
+    fun hasNextEpisode(): Boolean = nextInCurrentLine() != null
+
     fun nextEpisode() {
-        if (playingEp + 1 >= maxEp) return
-        val next = playingEp + 1
-        val lineName = candidates.getOrNull(ci)?.from.orEmpty()
+        val (next, line) = nextInCurrentLine() ?: return
         resumeAt = 0L
         playingEp = next
-        onEpChange(next, lineName)
+        onEpChange(next, line.from)
     }
 
     DisposableEffect(Unit) {
@@ -203,7 +217,7 @@ fun PlayerScreen(
         exo.setMediaItem(MediaItem.fromUri(c.ep.url))
         if (resumeAt > 0L) exo.seekTo(resumeAt)
         exo.prepare()
-        exo.playWhenReady = true
+        exo.playWhenReady = wantPlay
         // 续播位置只用于第一次起播；后续切线路用切换前的播放位置，不能每次都跳回 startMs。
         resumeAt = 0L
     }
@@ -237,6 +251,7 @@ fun PlayerScreen(
             if (err != null && !switching) {
                 if (ci < candidates.lastIndex) {
                     switching = true
+                    wantPlay = exo.playWhenReady
                     bufferSince = 0L
                     resumeAt = exo.currentPosition
                     ci += 1
@@ -261,6 +276,7 @@ fun PlayerScreen(
                     if (now - stalledSince > 8_000L) {
                         if (ci < candidates.lastIndex) {
                             switching = true
+                            wantPlay = exo.playWhenReady
                             bufferSince = 0L
                             stalledSince = 0L
                             resumeAt = pos
@@ -278,7 +294,7 @@ fun PlayerScreen(
                 }
             }
             // 播完自动跳下一集：等 1.2 秒给用户一个“播完了”的缓冲，期间如果拖回进度就不跳。
-            if (exo.playbackState == Player.STATE_ENDED && playingEp + 1 < maxEp && !switching) {
+            if (exo.playbackState == Player.STATE_ENDED && hasNextEpisode() && !switching) {
                 delay(1200)
                 if (exo.playbackState == Player.STATE_ENDED) nextEpisode()
             }
@@ -353,7 +369,7 @@ fun PlayerScreen(
                         fontSize = 11.sp
                     )
                 }
-                if (playingEp + 1 < maxEp) {
+                if (hasNextEpisode()) {
                     Text(
                         "下一集 ›",
                         color = Color.White.copy(alpha = 0.9f),
@@ -374,6 +390,7 @@ fun PlayerScreen(
                         .background(Color.White.copy(alpha = 0.10f))
                         .clickable {
                             if (candidates.size > 1) {
+                                wantPlay = exo.playWhenReady
                                 resumeAt = exo.currentPosition
                                 ci = (ci + 1) % candidates.size
                             }
@@ -397,6 +414,7 @@ fun PlayerScreen(
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.15f))
                             .clickable {
+                                wantPlay = !exo.isPlaying
                                 if (exo.isPlaying) exo.pause() else exo.play()
                             },
                         contentAlignment = Alignment.Center

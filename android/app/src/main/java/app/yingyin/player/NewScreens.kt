@@ -229,6 +229,8 @@ fun YingyinAppV2() {
     var dismissedUpdate by rememberSaveable {
         mutableStateOf(ctx.getSharedPreferences("yingyin", 0).getInt("dismissedUpdate", 0))
     }
+    // 「稍后」只本次启动不再弹（不落盘）；「忽略此版本」才持久化。打开下载页失败也不算忽略。
+    var snoozedUpdate by remember { mutableStateOf(0) }
     fun dismissUpdate(versionCode: Int) {
         dismissedUpdate = versionCode
         ctx.getSharedPreferences("yingyin", 0).edit().putInt("dismissedUpdate", versionCode).apply()
@@ -381,10 +383,11 @@ fun YingyinAppV2() {
             )
         }
 
-        if (updateInfo != null && updateInfo.versionCode > dismissedUpdate) {
+        if (updateInfo != null && updateInfo.versionCode > dismissedUpdate && updateInfo.versionCode > snoozedUpdate) {
             UpdateDialogV2(
                 info = updateInfo,
-                onDismiss = { dismissUpdate(updateInfo.versionCode) }
+                onSnooze = { snoozedUpdate = updateInfo.versionCode },
+                onIgnore = { dismissUpdate(updateInfo.versionCode) }
             )
         }
     }
@@ -1431,10 +1434,16 @@ fun CategoryScreenServerV2(
                 return
             }
             if (res != null) {
-                baseItems = groupLanguageVariants(if (append) (baseItems + res.items).distinctBy { itemKey(it) } else res.items)
+                // PC 源表里没有手机自定义源：在线时也要把自定义源这一页并进来，否则在线分类看不到它们。
+                var incoming = res.items
+                if (Repo.customSources.isNotEmpty() && key != "private") {
+                    val extra = try { Repo.category(cat, p, "", "", "", customOnly = true) } catch (_: Exception) { null }
+                    if (extra != null && extra.items.isNotEmpty()) incoming = Repo.merge(incoming + extra.items)
+                }
+                baseItems = groupLanguageVariants(if (append) (baseItems + incoming).distinctBy { itemKey(it) } else incoming)
                 items = filtered(baseItems, genre, area, year, sort)
-                // 服务端 hasMore 说了算：不再靠「一页不到 60 条」猜还有没有下一页
-                endReached = !res.hasMore || (res.items.isEmpty() && append)
+                // 服务端 hasMore 说了算：筛选把本页过滤空了也可能还有下一页，不能只看 items 空不空
+                endReached = !res.hasMore
                 offlineState = false
                 moreError = null
                 alive = res.alive
@@ -1469,7 +1478,8 @@ fun CategoryScreenServerV2(
                 }
                 baseItems = groupLanguageVariants(if (append) (baseItems + localItems).distinctBy { itemKey(it) } else localItems)
                 items = filtered(baseItems, genre, area, year, sort)
-                if (localItems.isEmpty() && append) endReached = true
+                // 离线分页：空页可能是这一批子分类没匹配，不能立刻判到底；由 hasMore（页数上限内为真）决定。
+                endReached = !local.hasMore
                 // 源响应数保留真实值（0 就是 0 个源回应）；以前 0 会被本地源总数顶掉，看起来像“都回应了”。
                 alive = local.alive
                 sources = local.sources
@@ -1519,7 +1529,7 @@ fun CategoryScreenServerV2(
                 var p = 1
                 val cat = if (key == "all") "home" else key
                 var offline = offlineState
-                while (token == fillSeq && p <= (if (offline) 3 else 6) && items.size < 80) {
+                while (token == fillSeq && p <= 6 && items.size < 80) {
                     // 服务端不可用（电脑不在线 / 接口报错）：退回本地源分页补，而不是只给首批缓存就停。
                     // 已经知道离线了就别每页再等一次 PC 超时（以前离线每轮还先打 ServerApi.list）。
                     val online = if (offline) null else ServerApi.list(cat, p, g, a, y, s)
@@ -1529,14 +1539,18 @@ fun CategoryScreenServerV2(
                         Repo.category(cat, p, g, a, y)
                     }
                     if (token != fillSeq) break
-                    if (res.items.isEmpty()) break
-                    baseItems = groupLanguageVariants((baseItems + res.items).distinctBy { itemKey(it) })
-                    // 补回来的页统一重排：直接追加会破坏用户选的排序（评分↓ / 最热）
-                    items = filtered(baseItems, g, a, y, s)
-                    facets = Repo.facetsFor(baseItems)
-                    alive = maxOf(alive, res.alive)
-                    sources = maxOf(sources, res.sources)
-                    if (online != null && !online.hasMore) break
+                    if (res.items.isNotEmpty()) {
+                        baseItems = groupLanguageVariants((baseItems + res.items).distinctBy { itemKey(it) })
+                        // 补回来的页统一重排：直接追加会破坏用户选的排序（评分↓ / 最热）
+                        items = filtered(baseItems, g, a, y, s)
+                        facets = Repo.facetsFor(baseItems)
+                        alive = maxOf(alive, res.alive)
+                        sources = maxOf(sources, res.sources)
+                    }
+                    // 空页不等于到底：在线看服务端 hasMore（可能筛选后本页全空，后续页才有），
+                    // 离线按子分类轮转，中间空一批也可能后面还有，继续翻到页数上限。
+                    val more = if (online != null) online.hasMore else p < 6
+                    if (!more) break
                     p++
                     delay(80)
                 }
@@ -1832,6 +1846,8 @@ fun DetailScreenV2(
     var reloadTick by remember(item.sid, item.id) { mutableStateOf(0) }
     var selectedLine by remember(item.sid, item.id) { mutableStateOf(0) }
     var selectedEp by remember(item.sid, item.id) { mutableStateOf(0) }
+    // 用户手动选过线路/集之后，后台刷新回来的新数据不能再把选择重置回历史位置。
+    var userPicked by remember(item.sid, item.id) { mutableStateOf(false) }
     var showAllEpisodes by remember(item.sid, item.id) { mutableStateOf(false) }
     var descOpen by remember(item.sid, item.id) { mutableStateOf(false) }
     var favorite by remember(item.sid, item.id) { mutableStateOf(Library.isFavorite(item)) }
@@ -1861,10 +1877,18 @@ fun DetailScreenV2(
             }
         } catch (e: Exception) { null }
         if (fresh != null && fresh.lines.isNotEmpty()) {
+            val prevEpName = detail?.lines?.getOrNull(selectedLine)?.eps?.getOrNull(selectedEp)?.name
             detail = fresh
             Repo.saveDetail(item, fresh)
-            selectedLine = resumeLineIndex(fresh.lines, resumeLine)
-            selectedEp = epResolved(fresh.lines.getOrNull(selectedLine), resumeEp)
+            if (!hadDetail || !userPicked) {
+                selectedLine = resumeLineIndex(fresh.lines, resumeLine)
+                selectedEp = epResolved(fresh.lines.getOrNull(selectedLine), resumeEp)
+            } else {
+                selectedLine = selectedLine.coerceIn(0, fresh.lines.lastIndex)
+                val nl = fresh.lines[selectedLine]
+                val hit = if (prevEpName != null) nl.eps.indexOfFirst { epKeyOf(it.name) == epKeyOf(prevEpName) } else -1
+                selectedEp = if (hit >= 0) hit else selectedEp.coerceIn(0, maxOf(0, nl.eps.lastIndex))
+            }
             loadError = null
         } else if (!hadDetail) {
             loadError = "线路加载失败，检查网络后重试"
@@ -2079,6 +2103,7 @@ fun DetailScreenV2(
                                         .background(if (active) AccentDark else Panel)
                                         .border(1.dp, if (active) Accent.copy(alpha = 0.55f) else Stroke.copy(alpha = 0.75f), RoundedCornerShape(11.dp))
                                         .clickable {
+                                            userPicked = true
                                             selectedLine = idx
                                             selectedEp = if (idx == lineResumeIdx) {
                                                 epResolved(l, resumeEp)
@@ -2228,6 +2253,7 @@ fun DetailScreenV2(
                                                 .background(if (selected) AccentDark else Panel)
                                                 .border(1.dp, if (selected) Accent else Stroke, RoundedCornerShape(8.dp))
                                                 .clickable {
+                                                    userPicked = true
                                                     selectedEp = idx
                                                     onPlay(
                                                         dLines, idx, currentLine!!,
@@ -2778,9 +2804,10 @@ private fun SubPageBarV2(title: String, subtitle: String, onBack: () -> Unit) {
 }
 
 @Composable
-private fun UpdateDialogV2(info: UpdateInfo, onDismiss: () -> Unit) {
+private fun UpdateDialogV2(info: UpdateInfo, onSnooze: () -> Unit, onIgnore: () -> Unit) {
     val ctx = LocalContext.current
-    Dialog(onDismissRequest = onDismiss) {
+    var actionError by remember { mutableStateOf<String?>(null) }
+    Dialog(onDismissRequest = onSnooze) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -2819,6 +2846,10 @@ private fun UpdateDialogV2(info: UpdateInfo, onDismiss: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             Text("下载后覆盖安装即可，收藏和观看记录会保留。", color = TextDim, fontSize = 12.sp, lineHeight = 16.sp)
             Spacer(Modifier.height(20.dp))
+            actionError?.let {
+                Text(it, color = Color(0xFFE28A75), fontSize = 11.sp)
+                Spacer(Modifier.height(6.dp))
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -2830,8 +2861,18 @@ private fun UpdateDialogV2(info: UpdateInfo, onDismiss: () -> Unit) {
                     fontSize = 12.sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onDismiss)
+                        .clickable(onClick = onSnooze)
                         .padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "忽略此版本",
+                    color = TextDim,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClick = onIgnore)
+                        .padding(horizontal = 8.dp, vertical = 10.dp)
                 )
                 Spacer(Modifier.width(8.dp))
                 Box(
@@ -2839,8 +2880,11 @@ private fun UpdateDialogV2(info: UpdateInfo, onDismiss: () -> Unit) {
                         .clip(RoundedCornerShape(11.dp))
                         .background(Accent)
                         .clickable {
-                            openUpdate(ctx, info)
-                            onDismiss()
+                            if (openUpdate(ctx, info)) {
+                                onIgnore()
+                            } else {
+                                actionError = "没能打开下载页，请稍后再试"
+                            }
                         }
                         .padding(horizontal = 18.dp, vertical = 11.dp)
                 ) {
@@ -2881,13 +2925,14 @@ private fun UpdateCardV2(info: UpdateInfo) {
     }
 }
 
-private fun openUpdate(ctx: android.content.Context, info: UpdateInfo) {
+private fun openUpdate(ctx: android.content.Context, info: UpdateInfo): Boolean {
     val url = info.apk.ifBlank { "https://github.com/lxl-65/yingyin/releases/latest" }
-    runCatching {
+    return runCatching {
         ctx.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
-    }
+        true
+    }.getOrDefault(false)
 }
 
 @Composable

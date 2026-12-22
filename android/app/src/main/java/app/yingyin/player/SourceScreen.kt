@@ -31,6 +31,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -200,9 +201,12 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
     var testing by remember { mutableStateOf(false) }
     var testText by remember { mutableStateOf<String?>(null) }
     var testOk by remember { mutableStateOf(false) }
+    var testedApi by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // 测试结果绑定被测地址：编辑地址后旧结果立即作废，异步回来的旧请求也不覆盖新状态。
+    LaunchedEffect(api) { testText = null; testOk = false; testedApi = "" }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -259,10 +263,14 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
                                 testing = true
                                 testText = null
                                 error = null
+                                val target = api
                                 scope.launch {
-                                    val r = Repo.testSource(api)
-                                    testOk = r.ok
-                                    testText = r.message
+                                    val r = Repo.testSource(target)
+                                    if (Repo.normalizeSourceApi(api) == Repo.normalizeSourceApi(target)) {
+                                        testOk = r.ok
+                                        testText = r.message
+                                        testedApi = target
+                                    }
                                     testing = false
                                 }
                             }
