@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -919,24 +920,25 @@ object Repo {
 
     /* ---------------- 搜索：先回来的源先显示，慢源不拖整页 ---------------- */
 
-    private val searchCache = LinkedHashMap<String, Pair<Long, List<Item>>>()
+    private class SearchHit(val at: Long, val items: List<Item>, val ttl: Long)
+    private val searchCache = LinkedHashMap<String, SearchHit>()
     private val searchCacheLock = Any()
 
     private fun cachedSearch(key: String): List<Item>? {
         synchronized(searchCacheLock) {
             val hit = searchCache[key] ?: return null
-            val ttl = if (hit.second.isEmpty()) 2 * 60_000L else 10 * 60_000L
-            if (System.currentTimeMillis() - hit.first > ttl) {
+            if (System.currentTimeMillis() - hit.at > hit.ttl) {
                 searchCache.remove(key)
                 return null
             }
-            return hit.second
+            return hit.items
         }
     }
 
-    private fun putSearchCache(key: String, items: List<Item>) {
+    private fun putSearchCache(key: String, items: List<Item>, ttl: Long = 0L) {
         synchronized(searchCacheLock) {
-            searchCache[key] = System.currentTimeMillis() to items
+            val real = if (ttl > 0L) ttl else if (items.isEmpty()) 2 * 60_000L else 10 * 60_000L
+            searchCache[key] = SearchHit(System.currentTimeMillis(), items, real)
             while (searchCache.size > 24) {
                 val first = searchCache.keys.firstOrNull() ?: break
                 searchCache.remove(first)
@@ -960,8 +962,29 @@ object Repo {
         // 也顺带把顶栏“一次搜 N 个源”校准到服务端数量；连不上再退回手机 26 源。
         if (ServerApi.probe()) {
             ServerApi.sourceCount().takeIf { it > 0 }?.let { serverSourceCount = it }
-            ServerApi.search(q)?.takeIf { it.isNotEmpty() }?.let {
-                val clean = filterSearchRelevant(it, q)
+            val sr = ServerApi.search(q)
+            if (sr != null && sr.items.isNotEmpty()) {
+                var clean = filterSearchRelevant(sr.items, q)
+                if (sr.partial) {
+                    // 服务端到点先给了一部分源：先上屏但只短缓存 15 秒，再等几秒拿完整结果；
+                    // 以前这里把 partial 当完整结果缓存 10 分钟，用户会一直看到缺条目的搜索页。
+                    onPartial(clean)
+                    putSearchCache(key, clean, 15_000L)
+                    var cur: ServerSearch? = sr
+                    var tries = 0
+                    while (cur != null && cur.partial && tries < 2) {
+                        delay(1400)
+                        val nxt = ServerApi.search(q) ?: break
+                        if (nxt.items.size >= clean.size) {
+                            clean = filterSearchRelevant(nxt.items, q)
+                            onPartial(clean)
+                        }
+                        cur = nxt
+                        tries++
+                    }
+                    if (cur != null && !cur.partial) putSearchCache(key, clean)
+                    return clean
+                }
                 putSearchCache(key, clean)
                 return clean
             }
@@ -1030,12 +1053,15 @@ object Repo {
         val callback = onPartial
         val jobs = active.flatMap { s ->
             val ids = s.subtypes(key).ifEmpty { listOfNotNull(s.cats[key]).filter { it.isNotBlank() } }
-            // 首屏每个源只取一个子分类：连续点筛选不会再把 3 倍请求重打一遍。
-            val t = if (ids.isEmpty()) "" else ids[(page - 1) % ids.size]
+            // 每个子分类各有自己的页码：按 slot 轮转（和网页端服务端同一套思路），
+            // 原来「子分类跟着页码换、页码又等于当前页」会让第 3 页以后各种重复/漏。
+            val slot = page - 1
+            val t = if (ids.isEmpty()) "" else ids[slot % ids.size]
+            val subPage = if (ids.isEmpty()) page else 1 + slot / ids.size
             listOf(
                 async(Dispatchers.IO) {
                     val raw = withTimeoutOrNull(4_000) {
-                        fetch(pageHttp, Cms.url(s.api, t = t, pg = page))
+                        fetch(pageHttp, Cms.url(s.api, t = t, pg = subPage))
                     }
                     val list = Cms.parseList(raw, s.key)
                     if (list.isNotEmpty()) {

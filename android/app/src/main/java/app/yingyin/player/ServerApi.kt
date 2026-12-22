@@ -29,6 +29,12 @@ data class ServerFacets(
     val years: List<String> = emptyList()
 )
 
+data class ServerSearch(
+    val items: List<Item>,
+    /** 服务端到点先给了手里有的（还剩源在汇总）→ 不能当最终结果长缓存，稍后再取一次。 */
+    val partial: Boolean = false
+)
+
 data class ServerPage(
     val items: List<Item>,
     val alive: Int,
@@ -350,13 +356,16 @@ object ServerApi {
         }
     }
 
-    suspend fun search(wd: String): List<Item>? {
+    suspend fun search(wd: String): ServerSearch? {
         val raw = get("/api/search?wd=${URLEncoder.encode(wd, "UTF-8")}") ?: return null
         return try {
-            val arr = JSONObject(raw).optJSONArray("items") ?: return emptyList()
-            buildList {
+            val o = JSONObject(raw)
+            val arr = o.optJSONArray("items") ?: return ServerSearch(emptyList(), false)
+            val list = buildList {
                 for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { add(item(it)) }
             }
+            // partial 以前在这里被扔掉：服务端先给的部分结果会被当成完整结果缓存 10 分钟。
+            ServerSearch(list, o.optBoolean("partial"))
         } catch (_: Exception) {
             null
         }

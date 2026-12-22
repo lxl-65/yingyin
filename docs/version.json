@@ -1,7 +1,7 @@
 {
-  "versionCode": 29,
-  "versionName": "0.3.24",
+  "versionCode": 30,
+  "versionName": "0.3.25",
   "updated": "2026-12-22",
   "apk": "https://lxl-65.github.io/yingyin/yingyin-latest.apk",
-  "notes": "修播放：选中的线路真的先播；续播卡住 8 秒会自动换线；换线按集名对齐不再播错集。网页端同步修了换线保住进度、坏线不再互相来回切。"
+  "notes": "修列表和搜索：筛选后也能翻页、翻页不再重复漏片；搜索认演员/类型等字段（看源站支持）；评分↑不再把没评分的排最前；断网时筛选会继续用手机本地源补页。"
 }

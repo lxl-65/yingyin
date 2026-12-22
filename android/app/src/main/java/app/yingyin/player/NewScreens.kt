@@ -1361,8 +1361,9 @@ fun CategoryScreenServerV2(
     }
 
     fun sortList(list: List<Item>, s: String): List<Item> = when (s) {
-        "score" -> list.sortedByDescending { it.score }
-        "score_asc" -> list.sortedBy { it.score }
+        // score<=0 表示源站没给评分：两个方向都沉底，不能当 0 分排到「评分↑」最前面
+        "score" -> list.sortedWith(compareBy({ if (it.score > 0.0) 0 else 1 }, { -it.score }))
+        "score_asc" -> list.sortedWith(compareBy({ if (it.score > 0.0) 0 else 1 }, { it.score }))
         "hot" -> list.sortedByDescending { it.srcs }
         else -> list
     }
@@ -1444,8 +1445,9 @@ fun CategoryScreenServerV2(
                 baseItems = groupLanguageVariants(if (append) baseItems + localItems else localItems)
                 items = filtered(baseItems, genre, area, year, sort)
                 if (localItems.isEmpty() && append) endReached = true
-                alive = if (local.alive > 0) local.alive else Repo.sources.size
-                sources = if (local.sources > 0) local.sources else Repo.sources.size
+                // 源响应数保留真实值（0 就是 0 个源回应）；以前 0 会被本地源总数顶掉，看起来像“都回应了”。
+                alive = local.alive
+                sources = local.sources
                 facets = if (local.facets.genres.isNotEmpty() || local.facets.areas.isNotEmpty() || local.facets.years.isNotEmpty()) {
                     local.facets
                 } else {
@@ -1471,6 +1473,11 @@ fun CategoryScreenServerV2(
      * 服务端底池有缓存时这一步是毫秒级，没缓存时也是先来几部就多几部。
      */
     fun fillFiltered(token: Int) {
+        // 请求开始时就把筛选条件定格：加载期间用户拨草稿不能影响在途分页（否则后面的页会用新条件混进旧结果）
+        val g = dGenre
+        val a = dArea
+        val y = dYear
+        val s = dSort
         scope.launch {
             var wait = 0
             while ((loading || loadingMore) && wait < 20) {
@@ -1481,12 +1488,19 @@ fun CategoryScreenServerV2(
             try {
                 var p = 1
                 val cat = if (key == "all") "home" else key
-                while (token == fillSeq && p <= 6 && items.size < 80) {
-                    val res = ServerApi.list(cat, p, dGenre, dArea, dYear, dSort) ?: break
+                var offline = false
+                while (token == fillSeq && p <= (if (offline) 3 else 6) && items.size < 80) {
+                    // 服务端不可用（电脑不在线 / 接口报错）：退回本地源分页补，而不是只给首批缓存就停
+                    val online = ServerApi.list(cat, p, g, a, y, s)
+                    val res = if (online != null) online else {
+                        offline = true
+                        Repo.category(cat, p, g, a, y)
+                    }
                     if (token != fillSeq) break
                     if (res.items.isEmpty()) break
                     baseItems = groupLanguageVariants(baseItems + res.items)
-                    items = groupLanguageVariants(items + res.items)
+                    // 补回来的页统一重排：直接追加会破坏用户选的排序（评分↓ / 最热）
+                    items = filtered(baseItems, g, a, y, s)
                     facets = Repo.facetsFor(baseItems)
                     alive = maxOf(alive, res.alive)
                     sources = maxOf(sources, res.sources)
@@ -1667,6 +1681,21 @@ fun CategoryScreenServerV2(
                     item {
                         Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator(Modifier.size(16.dp), color = Accent, strokeWidth = 2.dp)
+                        }
+                    }
+                } else if (!endReached && !loading) {
+                    // 自动续拉要等条数 >= 30 才会触发；不足一屏或不满 30 条时这里给一个手动入口（原来完全没有）
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                "加载更多",
+                                color = Accent,
+                                fontSize = 12.sp,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { scope.launch { load(page + 1, true) } }
+                                    .padding(horizontal = 18.dp, vertical = 10.dp)
+                            )
                         }
                     }
                 }
