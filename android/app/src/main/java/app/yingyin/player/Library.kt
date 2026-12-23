@@ -82,7 +82,10 @@ object Library {
         val old = history.firstOrNull { identity(it.item) == identity(item) }
         // 从“最近观看”回到同一集时，record 不能把已有进度清零；
         // 换集才从 0 开始，和播放器的 startMs 逻辑保持一致。
-        val keepProgress = old != null && old.epIdx == epIdx
+        // 同一集才保留进度：优先按季/集/上下篇身份核对，旧记录没集名才退回下标比较。
+        val sameEp = old != null && if (old.epName.isNotBlank() && epName.isNotBlank())
+            epKeyOf(old.epName) == epKeyOf(epName) else old.epIdx == epIdx
+        val keepProgress = sameEp
         val entry = WatchEntry(
             item,
             lineName,

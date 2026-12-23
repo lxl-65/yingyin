@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.ArrowBack
@@ -195,7 +197,9 @@ sealed interface AppRouteV2 {
         val lines: List<Line>,
         val epIdx: Int,
         val startMs: Long = 0L,
-        val lineIdx: Int = 0
+        val lineIdx: Int = 0,
+        /** 进入播放器时的一次性提示（例如续播找不到原集名、改从头播）。 */
+        val notice: String = ""
     ) : AppRouteV2
 }
 
@@ -214,6 +218,14 @@ fun YingyinAppV2() {
     fun go(next: AppRouteV2) { stack = stack + next }
     fun back() { if (stack.size > 1) stack = stack.dropLast(1) }
     fun tab(next: AppRouteV2) { stack = listOf(next) }
+    // 播放器里实际在播的线路/集/进度：切候选线路或换集后都会变。
+    // 返回详情、写历史必须用这份「实际值」，不能再用进入播放器时的路由参数（否则历史一直记着最初那条线）。
+    var playActualLineIdx by remember { mutableIntStateOf(0) }
+    var playActualLine by remember { mutableStateOf("") }
+    var playActualEpIdx by remember { mutableIntStateOf(0) }
+    var playActualEpName by remember { mutableStateOf("") }
+    var playActualPosMs by remember { mutableLongStateOf(0L) }
+    var playActualDurMs by remember { mutableLongStateOf(0L) }
     val route = stack.last()
     val routeKey = when (val r = route) {
         is AppRouteV2.Category -> "category:${r.key}"
@@ -317,17 +329,17 @@ fun YingyinAppV2() {
                 autoPlay = r.autoPlay,
                 resumeEpName = r.resumeEpName,
                 onBack = { back() },
-                onPlay = { lines, idx, line, startMs ->
-                    Library.record(
-                        r.item,
-                        line.from,
-                        idx,
-                        line.eps.getOrNull(idx)?.name ?: "第${idx + 1}集"
-                    )
-                    go(AppRouteV2.Play(
-                        r.item, r.item.name, lines, idx, startMs,
-                        lines.indexOfFirst { it === line }.let { if (it >= 0) it else lines.indexOf(line).coerceAtLeast(0) }
-                    ))
+                onPlay = { lines, idx, line, startMs, notice ->
+                    val li = lines.indexOfFirst { it === line }.let { if (it >= 0) it else lines.indexOf(line).coerceAtLeast(0) }
+                    val epName = line.eps.getOrNull(idx)?.name ?: "第${idx + 1}集"
+                    Library.record(r.item, line.from, idx, epName)
+                    playActualLineIdx = li
+                    playActualLine = line.from
+                    playActualEpIdx = idx
+                    playActualEpName = epName
+                    playActualPosMs = startMs
+                    playActualDurMs = 0L
+                    go(AppRouteV2.Play(r.item, r.item.name, lines, idx, startMs, li, notice))
                 }
             )
 
@@ -337,20 +349,21 @@ fun YingyinAppV2() {
                 epIdx = r.epIdx,
                 startMs = r.startMs,
                 lineIdx = r.lineIdx,
+                notice = r.notice,
                 onBack = {
-                    // 从播放器返回详情时带回当前集，并保留详情页原来的线路和续播位置。
-                    val prev = stack.getOrNull(stack.size - 2) as? AppRouteV2.Detail
-                    val curEpName = r.lines.getOrNull(r.lineIdx)?.eps?.getOrNull(r.epIdx)?.name ?: ""
-                    // 同一集：优先按集名对齐（集序调整过也认得），没有集名才退回下标比较
-                    val sameEp = if (prev != null && prev.resumeEpName.isNotBlank() && curEpName.isNotBlank()) {
-                        epKeyOf(prev.resumeEpName) == epKeyOf(curEpName)
-                    } else prev?.resumeEp == r.epIdx
-                    val resumePos = if (prev != null && sameEp) prev.resumePositionMs else 0L
+                    // 返回详情用播放器持续上报的「实际线路/集/进度」：切过候选线路、自动切线、换集之后，
+                    // 进入时的 r.lineIdx / r.epIdx 已经不代表用户刚看的内容了。
+                    val curLineIdx = playActualLineIdx.coerceIn(0, maxOf(0, r.lines.lastIndex))
+                    val curLineName = playActualLine.ifBlank { r.lines.getOrNull(curLineIdx)?.from.orEmpty() }
+                    val curEpIdx = playActualEpIdx
+                    val curEpName = playActualEpName.ifBlank {
+                        r.lines.getOrNull(curLineIdx)?.eps?.getOrNull(curEpIdx)?.name.orEmpty()
+                    }
                     stack = stack.dropLast(2) + AppRouteV2.Detail(
                         r.item,
-                        r.epIdx,
-                        prev?.resumeLine.orEmpty(),
-                        resumePos,
+                        curEpIdx,
+                        curLineName,
+                        playActualPosMs,
                         resumeEpName = curEpName
                     )
                 },
@@ -359,10 +372,45 @@ fun YingyinAppV2() {
                     val curIdx = r.lines.indexOfFirst { it.from == lineName }.let { if (it >= 0) it else r.lineIdx }
                     val epName = r.lines.getOrNull(curIdx)?.eps?.getOrNull(nextEp)?.name ?: "第${nextEp + 1}集"
                     // 换集必须同步写历史；否则进度是第 2 集的，历史却还记着第 1 集。
+                    // Library.record 只在 epIdx 相同时保留进度：跨线路换集时新旧下标可能碰巧相同，这里显式清零。
+                    val epChanged = playActualEpName.isNotBlank() && epKeyOf(playActualEpName) != epKeyOf(epName)
                     Library.record(r.item, lineName, nextEp, epName)
+                    if (epChanged) Library.updateProgress(r.item, 0L, 0L)
+                    playActualLineIdx = curIdx
+                    playActualLine = lineName
+                    playActualEpIdx = nextEp
+                    playActualEpName = epName
+                    playActualPosMs = 0L
+                    playActualDurMs = 0L
                     stack = stack.dropLast(1) + AppRouteV2.Play(r.item, r.title, r.lines, nextEp, 0L, curIdx)
                 },
-                onProgress = { pos, dur -> Library.updateProgress(r.item, pos, dur) }
+                onProgress = { pos, dur ->
+                    playActualPosMs = pos
+                    playActualDurMs = dur
+                    Library.updateProgress(r.item, pos, dur)
+                },
+                onActualLine = { li, from, ei, epName, posMs, durMs ->
+                    // 播放器每次真正起播（含自动切线/手动换线）都会上报：历史立即改成实际线路，
+                    // 不能等换集才更新，否则中途退出历史还记着进入时那条线。
+                    val epChanged = playActualEpName.isNotBlank() && epKeyOf(playActualEpName) != epKeyOf(epName)
+                    val prevDur = if (posMs > 0L && durMs <= 0L) {
+                        Library.history.firstOrNull { Library.identity(it.item) == Library.identity(r.item) }?.durationMs ?: 0L
+                    } else durMs
+                    playActualLineIdx = li
+                    playActualLine = from
+                    playActualEpIdx = ei
+                    playActualEpName = epName
+                    if (epChanged) {
+                        playActualPosMs = posMs.coerceAtLeast(0L)
+                        playActualDurMs = 0L
+                    } else {
+                        if (posMs > 0L) playActualPosMs = posMs
+                        if (durMs > 0L) playActualDurMs = durMs
+                    }
+                    Library.record(r.item, from, ei, epName)
+                    if (epChanged) Library.updateProgress(r.item, 0L, 0L)
+                    if (posMs > 0L) Library.updateProgress(r.item, posMs, if (durMs > 0L) durMs else prevDur)
+                }
             )
         }
         }
@@ -794,7 +842,8 @@ fun HomeScreenV2(
     onOpenItem: (Item) -> Unit
 ) {
     val latest = Library.visibleHistory.firstOrNull()
-    val picks = remember(Repo.serverGroups.size, Repo.homeItems.size) {
+    // 用两个列表本身（数据身份/内容相等）做 remember key：以前只记数量，数量不变但内容换了一批时不刷新。
+    val picks = remember(Repo.serverGroups, Repo.homeItems) {
         if (Repo.serverGroups.isNotEmpty()) Repo.serverGroups else Repo.localHomeGroups()
     }
 
@@ -936,6 +985,9 @@ fun SearchScreenV2(onOpen: (Item) -> Unit, onBack: () -> Unit) {
     var searchJob by remember { mutableStateOf<Job?>(null) }
     var searchSeq by remember { mutableStateOf(0) }
     var lastQuery by remember { mutableStateOf("") }
+    // 当前 results / loading 属于哪个「已提交的词」：改字后还没重新搜时，旧词结果不再显示，
+    // 避免「输入框写着新词、列表却是上一个词的结果」这种无归属状态。
+    var resultsFor by remember { mutableStateOf("") }
     var searchError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -944,6 +996,7 @@ fun SearchScreenV2(onOpen: (Item) -> Unit, onBack: () -> Unit) {
         if (q.isBlank()) return
         if (loading && q == lastQuery) return
         lastQuery = q
+        resultsFor = q
         searchJob?.cancel()
         val seq = searchSeq + 1
         searchSeq = seq
@@ -954,6 +1007,7 @@ fun SearchScreenV2(onOpen: (Item) -> Unit, onBack: () -> Unit) {
         searchJob = scope.launch {
             try {
                 val found = Repo.search(q) { partial ->
+                    // 只认本次请求的 seq：用户又提交了新词时，旧词的回包直接丢弃。
                     if (seq == searchSeq) {
                         results = if (Library.showPrivate) partial
                         else partial.filterNot { categoryKeyOf(it) == "private" }
@@ -1042,6 +1096,7 @@ fun SearchScreenV2(onOpen: (Item) -> Unit, onBack: () -> Unit) {
                             searchSeq += 1
                             query = ""
                             results = emptyList()
+                            resultsFor = ""
                             searched = false
                             loading = false
                             lastQuery = ""
@@ -1057,6 +1112,10 @@ fun SearchScreenV2(onOpen: (Item) -> Unit, onBack: () -> Unit) {
                 }
             }
         }
+
+        // 结果只属于已提交的词：输入框改字后、重新提交前，不显示旧词的结果/加载状态。
+        val typedQuery = query.trim()
+        val showingResults = typedQuery.isNotEmpty() && resultsFor == typedQuery
 
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 160.dp)) {
             if (query.isBlank()) {
@@ -1094,6 +1153,33 @@ fun SearchScreenV2(onOpen: (Item) -> Unit, onBack: () -> Unit) {
                 items(Repo.homeItems.filterNot { categoryKeyOf(it) == "private" }.take(8)) { item ->
                     SearchResultRowV2(item, onOpen)
                 }
+            } else if (!showingResults) {
+                item {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 30.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("按搜索键查找「$typedQuery」", color = TextMain, fontFamily = Serif, fontSize = 17.sp)
+                        Spacer(Modifier.height(7.dp))
+                        Text(
+                            if (loading && resultsFor.isNotEmpty()) "「$resultsFor」还在搜，点搜索会用新词重新查"
+                            else "改过关键词后，不再显示上一个词的结果",
+                            color = TextSub, fontSize = 11.sp
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "搜索",
+                            color = Color(0xFF1B0B05),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Accent)
+                                .clickable { doSearch() }
+                                .padding(horizontal = 18.dp, vertical = 8.dp)
+                        )
+                    }
+                }
             } else {
                 if (loading) {
                     item {
@@ -1119,7 +1205,7 @@ fun SearchScreenV2(onOpen: (Item) -> Unit, onBack: () -> Unit) {
                     item {
                         Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                if (searchError != null) "搜索没有完成" else "没有找到「$query」",
+                                if (searchError != null) "搜索没有完成" else "没有找到「$typedQuery」",
                                 color = TextMain, fontFamily = Serif, fontSize = 18.sp
                             )
                             Spacer(Modifier.height(6.dp))
@@ -1293,24 +1379,57 @@ private fun FilterRowV2(
     onSelect: (String) -> Unit
 ) {
     if (options.isEmpty()) return
+    // 地区/年份可能有几十个值：默认只铺前 10 个，超过时给「更多」展开全部（面板限高可滚动），
+    // 以前直接 take(10) 把后面的值永久藏掉了。
+    var expanded by rememberSaveable(label) { mutableStateOf(false) }
+    val head = options.take(10)
+    val overflow = options.size > head.size
+    // 展开后收起时，已选中的值如果不在前 10 里也要保留可见，否则用户看不到当前选了什么。
+    val shown = if (expanded || !overflow) options
+    else if (selected.isNotEmpty() && selected !in head) head + selected
+    else head
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp),
         verticalAlignment = Alignment.Top
     ) {
-        Text(
-            label,
-            color = TextDim,
-            fontSize = 11.sp,
-            modifier = Modifier.width(34.dp).padding(top = 8.dp)
-        )
-        FlowRow(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Column(Modifier.width(38.dp)) {
+            Text(
+                label,
+                color = TextDim,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            if (overflow) {
+                Text(
+                    if (expanded) "收起" else "更多",
+                    color = Accent,
+                    fontSize = 10.sp,
+                    modifier = Modifier
+                        .padding(top = 5.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { expanded = !expanded }
+                        .padding(vertical = 3.dp)
+                )
+            }
+        }
+        val scrollState = rememberScrollState()
+        Box(
+            Modifier
+                .weight(1f)
+                .then(
+                    if (expanded && overflow) Modifier.heightIn(max = 132.dp).verticalScroll(scrollState)
+                    else Modifier
+                )
         ) {
-            FilterChipV2("全部", selected.isEmpty()) { onSelect("") }
-            options.forEach { option ->
-                FilterChipV2(option, selected == option) { onSelect(option) }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FilterChipV2("全部", selected.isEmpty()) { onSelect("") }
+                shown.forEach { option ->
+                    FilterChipV2(option, selected == option) { onSelect(option) }
+                }
             }
         }
     }
@@ -1660,8 +1779,8 @@ fun CategoryScreenServerV2(
             val genreOptions = (facets.genres + ALL_GENRES_V2).distinct()
             // 只改草稿，不发请求；点“应用筛选”才一次性内存过滤。
             FilterRowV2("类型", genreOptions, dGenre) { dGenre = it }
-            FilterRowV2("地区", facets.areas.take(10), dArea) { dArea = it }
-            FilterRowV2("年份", facets.years.take(10), dYear) { dYear = it }
+            FilterRowV2("地区", facets.areas, dArea) { dArea = it }
+            FilterRowV2("年份", facets.years, dYear) { dYear = it }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1828,11 +1947,68 @@ private fun resumeLineIndex(lines: List<Line>, resumeLine: String): Int {
     return if (n != null && n in 1..lines.size) n - 1 else 0
 }
 
+// ---------------------------------------------------------------------------
+// 画质标签：区分「源站声明」与「实测」
+// ---------------------------------------------------------------------------
+
+/**
+ * 画质信息来源区分：服务端 quality 字段明确写了「实测」才算测过；
+ * 只写 4K/1080P、或线路名里带 4K，都只是源站声明，不能直接当已验证的画质。
+ * 声明和实测都没有时给「画质待确认」，不再笼统显示「高清」。
+ */
+internal data class QualityInfo(val declared: String, val measured: Boolean, val known: Boolean) {
+    val shortLabel: String
+        get() = when {
+            measured && declared.isNotBlank() -> "$declared 实测"
+            declared.isNotBlank() -> "$declared 声明"
+            known -> "画质已测"
+            else -> "画质待确认"
+        }
+}
+
+private val QUALITY_RES_RE = Regex("""(?i)(2160p?|4k|1080p?|720p?|480p?|超清|高清|蓝光|\bhd\b)""")
+
+private fun normalizeQualityWord(raw: String): String = when (raw.lowercase()) {
+    "4k", "2160", "2160p" -> "4K"
+    "1080", "1080p" -> "1080P"
+    "720", "720p" -> "720P"
+    "480", "480p" -> "480P"
+    "hd" -> "HD"
+    "超清" -> "超清"
+    "高清" -> "高清"
+    "蓝光" -> "蓝光"
+    else -> ""
+}
+
+/** 画质按线路解析一次：quality 字段里的清晰度字样优先，其次才看线路名（from）。 */
+internal fun qualityInfoOf(line: Line): QualityInfo {
+    val raw = line.quality.trim()
+    val head = raw.substringBefore("·").trim()
+    val inQuality = QUALITY_RES_RE.find(head)?.value.orEmpty()
+    val inName = QUALITY_RES_RE.find(line.from)?.value.orEmpty()
+    val declared = normalizeQualityWord(inQuality).ifBlank { normalizeQualityWord(inName) }
+    val unknown = raw.isBlank() || raw.contains("未测") || raw.contains("未知")
+    val measured = !unknown && (raw.contains("实测") || raw.contains("已测"))
+    val known = measured || declared.isNotBlank()
+    return QualityInfo(declared, measured, known)
+}
+
+/**
+ * 按集名/集号找同一集；只有确认匹配才返回下标，找不到返回 -1。
+ * 不能像旧逻辑那样退回旧下标：线路集序变了会把旧进度套到另一集上。
+ */
+internal fun epIndexByName(line: Line?, epName: String): Int {
+    if (line == null) return -1
+    val want = epKeyOf(epName)
+    if (epName.isBlank() || want.isEmpty()) return -1
+    return line.eps.indexOfFirst { epKeyOf(it.name) == want }
+}
+
 @Composable
 fun DetailScreenV2(
     item: Item,
     onBack: () -> Unit,
-    onPlay: (List<Line>, Int, Line, Long) -> Unit,
+    onPlay: (List<Line>, Int, Line, Long, String) -> Unit,
     resumeEp: Int = 0,
     resumeLine: String = "",
     resumePositionMs: Long = 0L,
@@ -1852,16 +2028,16 @@ fun DetailScreenV2(
     var descOpen by remember(item.sid, item.id) { mutableStateOf(false) }
     var favorite by remember(item.sid, item.id) { mutableStateOf(Library.isFavorite(item)) }
     var autoPlayed by remember(item.sid, item.id) { mutableStateOf(false) }
+    // 切线路时如果新线路没有当前这一集，回退到相近集后给一句提示，而不是悄悄跳到第一集。
+    var lineSwitchHint by remember(item.sid, item.id) { mutableStateOf<String?>(null) }
 
-    /** 续播目标集：优先按历史里存的集名在线路里定位（集序变了也不串集），找不到才退回下标。 */
-    fun epResolved(line: Line?, target: Int): Int {
-        if (line == null) return target
-        val want = epKeyOf(resumeEpName)
-        if (resumeEpName.isNotBlank() && want.isNotEmpty()) {
-            val hit = line.eps.indexOfFirst { epKeyOf(it.name) == want }
-            if (hit >= 0) return hit
-        }
-        return target.coerceIn(0, maxOf(0, line.eps.lastIndex))
+    /** 续播初始定位：集名确认匹配就用匹配到的下标；找不到原集名只按旧下标就近定位（夹在线路集数内），
+     *  播放时间会归零——不能让旧进度落到另一集上。 */
+    fun initialEpIndex(line: Line?): Int {
+        if (line == null) return 0
+        val hit = epIndexByName(line, resumeEpName)
+        if (hit >= 0) return hit
+        return resumeEp.coerceIn(0, maxOf(0, line.eps.lastIndex))
     }
 
     LaunchedEffect(item.sid, item.id, reloadTick) {
@@ -1882,11 +2058,11 @@ fun DetailScreenV2(
             Repo.saveDetail(item, fresh)
             if (!hadDetail || !userPicked) {
                 selectedLine = resumeLineIndex(fresh.lines, resumeLine)
-                selectedEp = epResolved(fresh.lines.getOrNull(selectedLine), resumeEp)
+                selectedEp = initialEpIndex(fresh.lines.getOrNull(selectedLine))
             } else {
                 selectedLine = selectedLine.coerceIn(0, fresh.lines.lastIndex)
                 val nl = fresh.lines[selectedLine]
-                val hit = if (prevEpName != null) nl.eps.indexOfFirst { epKeyOf(it.name) == epKeyOf(prevEpName) } else -1
+                val hit = epIndexByName(nl, prevEpName.orEmpty())
                 selectedEp = if (hit >= 0) hit else selectedEp.coerceIn(0, maxOf(0, nl.eps.lastIndex))
             }
             loadError = null
@@ -1901,7 +2077,17 @@ fun DetailScreenV2(
     val line = lines.getOrNull(selectedLine)
     val episodes = line?.eps.orEmpty()
     val maxEpisodes = lines.maxOfOrNull { it.eps.size } ?: 0
-    val has4k = lines.any { it.from.contains("4K", true) || it.quality.contains("4K", true) }
+    val qualityInfos = lines.map { qualityInfoOf(it) }
+    val qualityOrder = listOf("4K", "1080P", "720P", "480P", "超清", "高清", "HD", "蓝光")
+    val bestMeasured = qualityOrder.firstOrNull { res -> qualityInfos.any { it.measured && it.declared == res } }
+    val bestDeclared = qualityOrder.firstOrNull { res -> qualityInfos.any { it.declared == res } }
+    val headerBadge = when {
+        lines.isEmpty() -> "整理中"
+        bestMeasured != null -> "$bestMeasured 实测"
+        bestDeclared != null -> "$bestDeclared 声明"
+        qualityInfos.any { it.known } -> "画质已测"
+        else -> "画质待确认"
+    }
     val score = shown.score
     val metaParts = buildList {
         shown.year.take(4).takeIf { it.length == 4 }?.let(::add)
@@ -1918,9 +2104,19 @@ fun DetailScreenV2(
         if (autoPlay && !autoPlayed && !loading && line != null && episodes.isNotEmpty()) {
             autoPlayed = true
             val idx = selectedEp.coerceIn(0, episodes.lastIndex)
-            // 只有「同一部片 + 同一集 + 同一条线路」三者都对上，才恢复上次进度。
-            val start = if (idx == epResolved(line, resumeEp) && selectedLine == resumeLineIndex(lines, resumeLine)) resumePositionMs else 0L
-            onPlay(lines, idx, line, start)
+            val rlIdx = resumeLineIndex(lines, resumeLine)
+            val confirmed = epIndexByName(line, resumeEpName)
+            // 只有「同一线路 + 集名确认匹配」才恢复上次进度；
+            // 找不到原集名时从头开始，并把原因作为提示带进播放器。
+            val start = if (selectedLine == rlIdx && confirmed >= 0 && idx == confirmed) resumePositionMs else 0L
+            val notice = when {
+                resumeEpName.isNotBlank() && confirmed < 0 ->
+                    "上次看到「$resumeEpName」，这条线路里找不到这一集，已定位到「${episodes.getOrNull(idx)?.name ?: "第${idx + 1}集"}」从头播放"
+                resumePositionMs > 0L && start == 0L ->
+                    "已换线路，从「${episodes.getOrNull(idx)?.name ?: "第${idx + 1}集"}」开头播放"
+                else -> ""
+            }
+            onPlay(lines, idx, line, start, notice)
         }
     }
 
@@ -1994,7 +2190,7 @@ fun DetailScreenV2(
                     Spacer(Modifier.width(15.dp))
                     Column(Modifier.weight(1f).padding(bottom = 2.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            BadgeV2(if (has4k) "4K 可选" else if (lines.isNotEmpty()) "高清" else "整理中")
+                            BadgeV2(headerBadge)
                             if (score > 0.0) {
                                 Spacer(Modifier.width(7.dp))
                                 Text(
@@ -2051,14 +2247,23 @@ fun DetailScreenV2(
                     val eps = currentLine?.eps.orEmpty()
                     val playIdx = selectedEp.coerceIn(0, maxOf(0, eps.lastIndex))
                     val lineResumeIdx = resumeLineIndex(dLines, resumeLine)
-                    val playStart = if (lineIdx == lineResumeIdx && playIdx == epResolved(currentLine, resumeEp)) resumePositionMs else 0L
+                    // 只有「同一线路 + 集名确认匹配」才续播旧进度；找不到原集名时从头开始，不能拿旧下标套旧进度。
+                    val confirmedIdx = epIndexByName(currentLine, resumeEpName)
+                    val playStart = if (lineIdx == lineResumeIdx && confirmedIdx >= 0 && playIdx == confirmedIdx) resumePositionMs else 0L
+                    val playNotice = when {
+                        resumeEpName.isNotBlank() && confirmedIdx < 0 && lineIdx == lineResumeIdx ->
+                            "上次看到「$resumeEpName」，这条线路里找不到这一集，已定位到「${eps.getOrNull(playIdx)?.name ?: "第${playIdx + 1}集"}」从头播放"
+                        resumePositionMs > 0L && lineIdx != lineResumeIdx ->
+                            "已换到「${currentLine?.from.orEmpty()}」，从这一集开头播放"
+                        else -> ""
+                    }
 
                     if (currentLine != null && eps.isNotEmpty()) {
                         Box(
                             Modifier.fillMaxWidth().height(48.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(Accent)
-                                .clickable { onPlay(dLines, playIdx, currentLine, playStart) },
+                                .clickable { onPlay(dLines, playIdx, currentLine, playStart, playNotice) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -2092,10 +2297,31 @@ fun DetailScreenV2(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(6.dp))
+                        // 切线路时新线路没有当前这一集，会回退到相近集；必须明说跳到了哪一集，不能悄悄换。
+                        lineSwitchHint?.let { hint ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(bottom = 7.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(Accent.copy(alpha = 0.12f))
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(hint, color = AccentSoft, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.weight(1f))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "知道了",
+                                    color = Accent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.clickable { lineSwitchHint = null }.padding(4.dp)
+                                )
+                            }
+                        }
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                             items(dLines.size) { idx ->
                                 val l = dLines[idx]
                                 val active = idx == lineIdx
+                                val q = qualityInfoOf(l)
                                 Column(
                                     Modifier
                                         .width(132.dp)
@@ -2104,10 +2330,20 @@ fun DetailScreenV2(
                                         .border(1.dp, if (active) Accent.copy(alpha = 0.55f) else Stroke.copy(alpha = 0.75f), RoundedCornerShape(11.dp))
                                         .clickable {
                                             userPicked = true
+                                            // 记住「当前集身份」（集名），新线路里有同一集就保留；没有才回退并提示。
+                                            // 旧逻辑按 idx 重置成第 1 集或旧下标，切线路就丢当前集。
+                                            val curName = eps.getOrNull(playIdx)?.name.orEmpty()
                                             selectedLine = idx
-                                            selectedEp = if (idx == lineResumeIdx) {
-                                                epResolved(l, resumeEp)
-                                            } else 0
+                                            val same = epIndexByName(l, curName)
+                                            if (same >= 0) {
+                                                selectedEp = same
+                                                lineSwitchHint = null
+                                            } else {
+                                                val fallback = playIdx.coerceIn(0, maxOf(0, l.eps.lastIndex))
+                                                selectedEp = fallback
+                                                lineSwitchHint = if (curName.isBlank()) null else
+                                                    "「${l.from}」没有「$curName」这一集，已切到它最接近的「${l.eps.getOrNull(fallback)?.name ?: "第${fallback + 1}集"}」"
+                                            }
                                         }
                                         .padding(horizontal = 11.dp, vertical = 10.dp)
                                 ) {
@@ -2121,16 +2357,16 @@ fun DetailScreenV2(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
                                         )
-                                        if (l.from.contains("4K", true) || l.quality.contains("4K", true)) {
+                                        if (q.declared == "4K") {
                                             Spacer(Modifier.width(5.dp))
-                                            BadgeV2("4K")
+                                            // 源站声明 4K 不等于实测 4K：标签上直接写明来源，别让用户误以为是验证过的画质。
+                                            BadgeV2(if (q.measured) "4K 实测" else "4K 声明")
                                         }
                                     }
                                     Spacer(Modifier.height(5.dp))
                                     val lineMeta = buildList {
-                                        l.quality.substringBefore("·").trim()
-                                            .takeIf { it.isNotBlank() && it.length <= 10 && !it.contains("未测") }
-                                            ?.let(::add)
+                                        // 4K 已在上方徽标展示；其它清晰度/未知状态在这里说明来源。
+                                        if (q.declared != "4K") add(q.shortLabel)
                                         add("${l.eps.size} 集")
                                     }.joinToString(" · ")
                                     Text(
@@ -2255,9 +2491,12 @@ fun DetailScreenV2(
                                                 .clickable {
                                                     userPicked = true
                                                     selectedEp = idx
+                                                    val hit = epIndexByName(currentLine, resumeEpName)
+                                                    val keep = lineIdx == lineResumeIdx && hit >= 0 && idx == hit
                                                     onPlay(
                                                         dLines, idx, currentLine!!,
-                                                        if (idx == epResolved(currentLine, resumeEp) && lineIdx == lineResumeIdx) resumePositionMs else 0L
+                                                        if (keep) resumePositionMs else 0L,
+                                                        ""
                                                     )
                                                 },
                                             contentAlignment = Alignment.Center

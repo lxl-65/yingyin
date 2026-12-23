@@ -147,7 +147,7 @@ fun pickLatestUpdate(candidates: List<UpdateInfo>, currentVersionCode: Int): Upd
 
 fun looksMedia(url: String): Boolean {
     val u = url.lowercase()
-    return u.contains(".m3u8") || u.contains(".mp4") || u.contains(".flv") || u.contains(".mkv") || u.contains("/xjgo?")
+    return u.contains(".m3u8") || u.contains(".mp4") || u.contains(".flv") || u.contains(".mkv")
 }
 
 // ---- 选集对齐：跨线路换线时用「集名/集号」匹配，不能拿序号硬对（否则缺集就播错集） ----
@@ -158,21 +158,59 @@ private val EP_PREFIX_RE = Regex("""(?i)^\s*(?:ep|e)\s*[-_.]?\s*(\d{1,4})\s*$"""
 private val EP_NUM_RE = Regex("""^\s*(\d{1,4})\s*[集话話期]?\s*$""")
 private val EP_JUNK_RE = Regex("""[\s·:：\-_/\\\.（）()\[\]【】]+""")
 
-/** 集名归一：认得出集号给 "n12"、日期期数给 "d20261010"；否则退回去掉符号后的集名。 */
+private val EP_SEASON_RE = Regex("(?i)第\\s*(\\d{1,2}|[一二三四五六七八九十]{1,3})\\s*季|(?<![A-Za-z0-9])S(\\d{1,2})(?![0-9])")
+private val EP_PART_RE = Regex("(上篇|下篇|中篇|上集|下集|前篇|后篇|上|中|下)")
+private val EP_SPECIAL_RE = Regex("(?i)番外|特别篇|花絮|预告|彩蛋|(?<![A-Za-z])SP(?![A-Za-z])|OVA|OAD")
+private val EP_NUMBERED_RE = Regex("第\\s*\\d{1,4}\\s*[集话話期]|(?i)^\\s*(?:ep|e)\\s*[-_.]?\\s*\\d{1,4}\\s*$|^\\s*\\d{1,4}\\s*$|\\d{1,4}\\s*[集话話期]")
+
+/** 集名归一：保留季、集号、上下篇/特别篇。以前「第1集上/下」都变 n1 会撞号，
+ *  解析不确定时宁可让 matchEpisode 返回 null，也不能自动把上集当下集播。 */
 fun epKeyOf(name: String): String {
     val t = name.trim()
     if (t.isEmpty()) return ""
-    EP_DATE_RE.find(t)?.let { return "d" + it.groupValues[1] + it.groupValues[2] + it.groupValues[3] }
-    EP_CN_RE.find(t)?.let { return "n" + it.groupValues[1].toInt() }
-    EP_PREFIX_RE.find(t)?.let { return "n" + it.groupValues[1].toInt() }
-    EP_NUM_RE.find(t)?.let { return "n" + it.groupValues[1].toInt() }
-    return "s" + t.replace(EP_JUNK_RE, "").lowercase()
+    val season = EP_SEASON_RE.find(t)?.let { m ->
+        val raw = m.groupValues[1].ifEmpty { m.groupValues[2] }
+        val n = raw.toIntOrNull() ?: cnNumber(raw)
+        if (n > 0) "s$n:" else ""
+    }.orEmpty()
+    val part = when {
+        Regex("上篇|上集|前篇|上$").containsMatchIn(t) -> "p上"
+        Regex("下篇|下集|后篇|下$").containsMatchIn(t) -> "p下"
+        Regex("中篇|中集").containsMatchIn(t) || t.endsWith("中") -> "p中"
+        else -> ""
+    }
+    val isSpecial = EP_SPECIAL_RE.containsMatchIn(t)
+    val core = when {
+        EP_DATE_RE.find(t) != null -> EP_DATE_RE.find(t)!!.let { "d" + it.groupValues[1] + it.groupValues[2] + it.groupValues[3] }
+        EP_CN_RE.find(t) != null -> "n" + EP_CN_RE.find(t)!!.groupValues[1].toInt()
+        EP_PREFIX_RE.find(t) != null -> "n" + EP_PREFIX_RE.find(t)!!.groupValues[1].toInt()
+        EP_NUM_RE.find(t) != null -> "n" + EP_NUM_RE.find(t)!!.groupValues[1].toInt()
+        else -> "s" + t.replace(EP_JUNK_RE, "").lowercase()
+    }
+    val prefix = if (isSpecial) "x" else ""
+    val specPart = if (isSpecial) EP_SPECIAL_RE.find(t)!!.value.lowercase() else ""
+    return prefix + season + core + (if (specPart.isNotEmpty()) ":$specPart" else "") + (if (part.isNotEmpty()) ":$part" else "")
 }
 
-/** 在一条线路里找同一集：按集名/集号，找不到就是 null —— 不出索引顶替。 */
+private fun cnNumber(raw: String): Int = raw.toIntOrNull() ?: run {
+    val digits = mapOf('一' to 1, '二' to 2, '三' to 3, '四' to 4, '五' to 5, '六' to 6, '七' to 7, '八' to 8, '九' to 9)
+    var n = 0; var cur = 0
+    for (c in raw) {
+        when (c) {
+            '十' -> { cur = if (cur == 0) 10 else cur * 10; n += cur; cur = 0 }
+            '百' -> { cur = if (cur == 0) 100 else cur * 100; n += cur; cur = 0 }
+            else -> cur = digits[c] ?: 0
+        }
+    }
+    n + cur
+}
+
+/** 在一条线路里找同一集：按季/集/上下篇身份；一条线路里有重复键说明集身份有歧义，
+ *  返回 null（不出索引顶替，也不取第一个猜）。 */
 fun matchEpisode(line: Line, epKey: String): Episode? {
     if (epKey.isEmpty()) return null
-    return line.eps.firstOrNull { epKeyOf(it.name) == epKey }
+    val hits = line.eps.filter { epKeyOf(it.name) == epKey }
+    return hits.singleOrNull()
 }
 
 data class PlayCandidate(val lineIdx: Int, val from: String, val ep: Episode)
@@ -188,10 +226,18 @@ fun buildPlayCandidates(lines: List<Line>, preferredLine: Int, epIdx: Int): List
     val prefEp = lines[prefIdx].eps.getOrNull(epIdx)
     val refEp = prefEp ?: lines.maxByOrNull { it.eps.size }?.eps?.getOrNull(epIdx) ?: return emptyList()
     val key = epKeyOf(refEp.name)
-    val singleOk = prefEp != null && lines[prefIdx].eps.size == 1
+    // 只有「像单部正片」的线路才允许拿另一条线路唯一的视频兜底；
+    // 连续剧只有一集被收录、或另一条线路只有花絮时，绝不能把那个视频当成同一集播。
+    fun featureLike(e: Episode?): Boolean {
+        val n = e?.name?.trim().orEmpty()
+        if (n.isEmpty() || EP_NUMBERED_RE.containsMatchIn(n)) return false
+        return Regex("正片|完整版|电影|HD|BD|蓝光|国语|中字", RegexOption.IGNORE_CASE).containsMatchIn(n) ||
+            !Regex("番外|花絮|预告|彩蛋|SP|OVA|OAD|特别", RegexOption.IGNORE_CASE).containsMatchIn(n)
+    }
+    val singleOk = prefEp != null && lines[prefIdx].eps.size == 1 && featureLike(prefEp)
     val pool = lines.indices.filter { !lines[it].bad }.ifEmpty { lines.indices.toList() }
     val hits = pool.mapNotNull { i ->
-        val ep = matchEpisode(lines[i], key) ?: if (singleOk) lines[i].eps.singleOrNull() else null
+        val ep = matchEpisode(lines[i], key) ?: if (singleOk) lines[i].eps.singleOrNull()?.takeIf { featureLike(it) } else null
         if (ep != null) i to ep else null
     }
     val ordered = hits.sortedWith(
@@ -205,7 +251,7 @@ fun buildPlayCandidates(lines: List<Line>, preferredLine: Int, epIdx: Int): List
 }
 
 /**
- * 内置种子源：26 个采集源（2026-12-21 在原来 21 源上补了 ffzytv/juliang/wujin/yyzytv/taopian；小鸡是本地源，不在这份清单里）。
+ * 内置种子源：26 个采集源（2026-12-21 在原来 21 源上补了 ffzytv/juliang/wujin/yyzytv/taopian）。
  * 订阅拉取成功会用远程清单覆盖；拉取失败也至少能用这一份离线清单。
  */
 val SEED: List<Source> = listOf(
@@ -238,9 +284,6 @@ val SEED: List<Source> = listOf(
 )
 private const val UA =
     "Mozilla/5.0 (Linux; Android 11; M2007J3SC) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36"
-
-/** 家里那台跑 8899 的 PC。只在家用同 Wi-Fi 时尝试；不可达就静默跳过，不拖慢 12 条 API 源。 */
-private val XJ_BASE: String get() = SERVER_BASE   // 以前硬编码 192.168.5.2（那台没有服务），每部片白等 3 秒
 
 fun norm(s: String): String =
     s.replace(Regex("[\\s·:：!！?？,，.。'’\"“”()（）\\[\\]【】《》\\-—_/\\\\|]"), "").lowercase()
@@ -434,13 +477,6 @@ object Repo {
         .connectTimeout(1000, TimeUnit.MILLISECONDS)
         .readTimeout(1500, TimeUnit.MILLISECONDS)
         .callTimeout(2000, TimeUnit.MILLISECONDS)
-        .build()
-
-    /** 4K 家庭专线：短超时，PC 不在线时不拖慢详情页 */
-    private val xjHttp: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(1200, TimeUnit.MILLISECONDS)
-        .readTimeout(2500, TimeUnit.MILLISECONDS)
-        .callTimeout(3000, TimeUnit.MILLISECONDS)
         .build()
 
     var sources by androidx.compose.runtime.mutableStateOf(SEED)
@@ -1306,44 +1342,6 @@ object Repo {
         }.sortedWith(compareByDescending<Item> { it.srcs }.thenByDescending { it.score })
     }
 
-    private fun xjText(url: String): String? = try {
-        val req = Request.Builder().url(url).header("User-Agent", UA).build()
-        xjHttp.newCall(req).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
-    } catch (t: Throwable) {
-        null
-    }
-
-    /** 从家里 PC 的 8899 取小鸡 4K 线路；PC 不在线/不是同 Wi-Fi 就返回空，不影响 12 条 API 源。 */
-    private suspend fun xjLines(item: Item): List<Line> = withContext(Dispatchers.IO) {
-        if (XJ_BASE.isBlank()) return@withContext emptyList()
-        val q = URLEncoder.encode(item.name, "UTF-8")
-        val y = item.year.take(4)
-        val raw = xjText("$XJ_BASE/api/xj?wd=$q&y=$y&proxy=1") ?: return@withContext emptyList()
-        try {
-            val j = JSONObject(raw)
-            if (!j.optBoolean("ok")) return@withContext emptyList()
-            val arr = j.optJSONArray("lines") ?: return@withContext emptyList()
-            val out = ArrayList<Line>()
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val eps = o.optJSONArray("eps") ?: continue
-                val list = ArrayList<Episode>()
-                for (k in 0 until eps.length()) {
-                    val e = eps.optJSONObject(k) ?: continue
-                    val u = e.optString("url")
-                    if (!u.startsWith("http")) continue
-                    list.add(Episode(e.optString("n").ifBlank { "第${k + 1}集" }, u))
-                }
-                if (list.isNotEmpty()) out.add(Line(o.optString("name").ifBlank { "小鸡看看" }, list))
-            }
-            out
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
-
-    /** 详情页逐条线路探测第一集：媒体内容真像视频才算推荐（只看 HTTP 200 会把网页/报错页当线路），
-     *  每条探测都有超时，整体再加总上限，不让最慢的线路拖住整页。 */
     private suspend fun probeLines(lines: List<Line>): List<Line> = supervisorScope {
         lines.map { line ->
             async(Dispatchers.IO) {
@@ -1402,9 +1400,6 @@ object Repo {
     }
 
     suspend fun detail(item: Item): Detail? = supervisorScope {
-        // 家里 PC 在线时才尝试 4K 专线；朋友手机没有 PC 也不会在这里空等。
-        val online = ServerApi.probe()
-        val xjJob = async(Dispatchers.IO) { if (online) xjLines(item) else emptyList() }
         val byKey = sources.associateBy { it.key }
         val normApi = { a: String -> a.trim().trimEnd('/').lowercase() }
         val byApi = sources.associateBy { normApi(it.api) }
@@ -1484,9 +1479,8 @@ object Repo {
             }.awaitAll().filterNotNull().filter { it.lines.isNotEmpty() }
         }
 
-        val xj = xjJob.await()
-        val merged = combineDetails(item, details + if (xj.isEmpty()) emptyList() else listOf(Detail(item, xj, "")))
-        if (merged == null) return@supervisorScope if (xj.isEmpty()) null else Detail(item, xj, "")
+        val merged = combineDetails(item, details)
+        if (merged == null) return@supervisorScope null
         // 线路探测总等待上限 4.5 秒：超时的先按已有顺序（直链优先）展示，不让全部线路等最慢的一条。
         val probed = withTimeoutOrNull(4500) { probeLines(merged.lines) } ?: merged.lines
         merged.copy(lines = rankLines(probed))

@@ -129,6 +129,30 @@ class CoreLogicTest {
         assertEquals(listOf("asrc"), badSkipped.map { it.from })
     }
 
+    @Test fun episodeIdentityKeepsPartAndSeasonAndRefusesAmbiguity() {
+        // 上/下集不能撞成同一集
+        assertNotEquals(epKeyOf("第1集上"), epKeyOf("第1集下"))
+        assertTrue(epKeyOf("第1集上").contains("p上"))
+        assertTrue(epKeyOf("第1集下").contains("p下"))
+        // 同集号不同季不能混
+        assertNotEquals(epKeyOf("第1季 第1集"), epKeyOf("第2季 第1集"))
+        // 一条线路里重复键（两个第1集）有歧义，不能自动取第一个
+        val dup = line("a", "第1集", "第1集")
+        assertNull(matchEpisode(dup, epKeyOf("第1集")))
+    }
+
+    @Test fun seriesSingleEpisodeDoesNotFallBackToExtraOrDifferentLine() {
+        // 只有一集被收录的连续剧不能拿别的线路唯一视频（花絮）兜底
+        val a = line("asrc", "第1集")
+        val b = line("bsrc", "花絮")
+        val c = buildPlayCandidates(listOf(a, b), preferredLine = 0, epIdx = 0)
+        assertEquals(listOf("asrc"), c.map { it.from })
+        // 单集正片仍可互相兜底
+        val movieA = line("ma", "正片")
+        val movieB = line("mb", "HD中字")
+        assertEquals(listOf("ma", "mb"), buildPlayCandidates(listOf(movieA, movieB), 0, 0).map { it.from })
+    }
+
     // ---- 来源下标错位（评审第四节风险 2）与分页 slot（第四节风险 4） ----
 
     @Test fun serverEntryIndexResolvesByApiNotPosition() {
