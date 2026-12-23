@@ -730,7 +730,8 @@ private fun PosterCardV2(
 ) {
     Column(
         modifier
-            .width(118.dp)
+            // A23：卡片宽度交给外层（网格 fillMaxWidth / 横滑行 118dp），不在这里锁死宽度，
+            // 否则自适应列数时卡片不会跟着列宽铺开。
             .clickable(onClick = onClick)
     ) {
         Box(
@@ -777,8 +778,7 @@ private fun PosterCardV2(
             color = TextMain,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
+            // 标题完整显示（不截断），触控热区覆盖封面+标题整卡。
             lineHeight = 16.sp
         )
         Spacer(Modifier.height(3.dp))
@@ -824,7 +824,7 @@ private fun PosterRowV2(items: List<Item>, onOpen: (Item) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(items) { item ->
-            PosterCardV2(item, onClick = { onOpen(item) })
+            PosterCardV2(item, modifier = Modifier.width(118.dp), onClick = { onOpen(item) })
         }
     }
 }
@@ -946,29 +946,37 @@ private fun ContinueCardV2(entry: WatchEntry, onOpen: () -> Unit) {
 
 @Composable
 private fun EmptyHomeV2(onSearch: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 56.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    // A19：首次无历史只留一条紧凑搜索引导，不再用大块「还没有观看记录」占住首屏；
+    // 下面的「今日冷门」推荐直接成为首屏主体，看过之后这里自然换成「继续观看」卡片。
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Panel.copy(alpha = 0.6f))
+            .border(1.dp, Stroke.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+            .clickable(onClick = onSearch)
+            .padding(horizontal = 11.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            Modifier.size(54.dp).clip(CircleShape).background(Panel),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Outlined.Search, "搜索", tint = TextSub, modifier = Modifier.size(23.dp))
-        }
-        Spacer(Modifier.height(14.dp))
-        Text("还没有观看记录", color = TextMain, fontFamily = Serif, fontSize = 19.sp)
-        Spacer(Modifier.height(7.dp))
-        Text("搜一部想看的，开始你的第一场放映", color = TextSub, fontSize = 11.sp)
-        Spacer(Modifier.height(16.dp))
-        Row(
-            Modifier.clip(RoundedCornerShape(50)).background(Accent).clickable(onClick = onSearch).padding(horizontal = 18.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Outlined.Search, "搜索", tint = Color(0xFF1B0B05), modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(5.dp))
-            Text("去搜索", color = Color(0xFF1B0B05), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
+        Icon(Icons.Outlined.Search, "搜索", tint = Accent, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(
+            "第一次来？搜一部想看的，进度会自动记住",
+            color = TextDim,
+            fontSize = 11.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "去搜索",
+            color = AccentSoft,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(vertical = 4.dp)
+        )
     }
 }
 
@@ -1477,6 +1485,8 @@ fun CategoryScreenServerV2(
     var facets by remember(key) { mutableStateOf(ServerFacets()) }
     var loadSeq by remember(key) { mutableStateOf(0) }
     var fillSeq by remember(key) { mutableStateOf(0) }
+    // 当前持有 loadingMore 的筛选补页 token：旧筛选的作废任务不能提前把新筛选的加载中转成 false。
+    var fillOwner by remember(key) { mutableStateOf(0) }
     var endReached by remember(key) { mutableStateOf(false) }
     var offlineState by remember(key) { mutableStateOf(false) }
     var moreError by remember(key) { mutableStateOf<String?>(null) }
@@ -1516,9 +1526,23 @@ fun CategoryScreenServerV2(
             s
         )
 
+    fun catKey(): String = if (key == "all") "home" else key
+    fun filterActive(): Boolean = genre.isNotBlank() || area.isNotBlank() || year.isNotBlank() || sort != "new"
+    fun activeFillKey(): String = filterFillKey(catKey(), genre, area, year, sort)
+    fun activeFill(): FilterFill? = FilterFillStore.get(activeFillKey())
+
+    // 当前展示 = 未筛选底池 + 当前筛选自己的游标结果；只按当前筛选条件重算，
+    // 换筛选后旧筛选扫到的结果不会混进来（各自游标独立保存在 FilterFillStore）。
+    fun refreshItems() {
+        val pool = (baseItems + activeFill()?.items.orEmpty()).distinctBy { itemKey(it) }
+        items = filtered(pool, genre, area, year, sort)
+    }
+
     suspend fun load(p: Int, append: Boolean) {
         if (append && (loadingMore || loading)) return
         val my = ++loadSeq
+        // 记下发起时的筛选序号：partial 二次补池只在期间没有换过筛选时才重跑，避免把带筛选状态刷掉。
+        val filterAtStart = fillSeq
         // 底池缓存：不带筛选。筛选只在这份底池上内存过滤，绝不为每个 chip 再打一遍源站。
         val cacheKey = Repo.categoryCacheKey(key, "", "", "", "new")
         if (!append) {
@@ -1527,7 +1551,7 @@ fun CategoryScreenServerV2(
                 facets = hit.facets
                 alive = hit.alive
                 sources = hit.sources
-                items = filtered(baseItems, genre, area, year, sort)
+                refreshItems()
             }
             // 没有分类缓存时，先用首页缓存里的同分类卡片垫上。
             if (baseItems.isEmpty()) {
@@ -1535,12 +1559,12 @@ fun CategoryScreenServerV2(
                 if (seed.isNotEmpty()) {
                     baseItems = groupLanguageVariants(seed)
                     facets = Repo.facetsFor(baseItems)
-                    items = filtered(baseItems, genre, area, year, sort)
+                    refreshItems()
                 }
             }
         }
         if (append) loadingMore = true else loading = true
-        if (!append) endReached = false
+        if (!append && !filterActive()) endReached = false
         try {
             val cat = if (key == "all") "home" else key
             val online = ServerApi.probe()
@@ -1560,9 +1584,9 @@ fun CategoryScreenServerV2(
                     if (extra != null && extra.items.isNotEmpty()) incoming = Repo.merge(incoming + extra.items)
                 }
                 baseItems = groupLanguageVariants(if (append) (baseItems + incoming).distinctBy { itemKey(it) } else incoming)
-                items = filtered(baseItems, genre, area, year, sort)
+                refreshItems()
                 // 服务端 hasMore 说了算：筛选把本页过滤空了也可能还有下一页，不能只看 items 空不空
-                endReached = !res.hasMore
+                endReached = if (filterActive()) activeFill()?.bottom ?: false else !res.hasMore
                 offlineState = false
                 moreError = null
                 alive = res.alive
@@ -1574,10 +1598,9 @@ fun CategoryScreenServerV2(
                 if (res.partial && !append) {
                     // 服务端先给了一屏，后台还在汇总；2.6 秒后静默补一次完整池子。
                     // 如果用户已经应用了筛选，这次补池不能再把带筛选的结果覆盖回首页。
-                    val filterAt = fillSeq
                     scope.launch {
                         delay(2600)
-                        if (my == loadSeq && filterAt == fillSeq) load(1, false)
+                        if (my == loadSeq && filterAtStart == fillSeq) load(1, false)
                     }
                 }
             } else {
@@ -1588,7 +1611,7 @@ fun CategoryScreenServerV2(
                         facets = partial.facets
                         alive = partial.alive
                         sources = partial.sources
-                        items = filtered(baseItems, genre, area, year, sort)
+                        refreshItems()
                     }
                 })
                 if (my != loadSeq) return
@@ -1596,9 +1619,9 @@ fun CategoryScreenServerV2(
                     Repo.homeItems.filter { key == "all" || categoryKeyOf(it) == key }
                 }
                 baseItems = groupLanguageVariants(if (append) (baseItems + localItems).distinctBy { itemKey(it) } else localItems)
-                items = filtered(baseItems, genre, area, year, sort)
+                refreshItems()
                 // 离线分页：空页可能是这一批子分类没匹配，不能立刻判到底；由 hasMore（页数上限内为真）决定。
-                endReached = !local.hasMore
+                endReached = if (filterActive()) activeFill()?.bottom ?: false else !local.hasMore
                 // 源响应数保留真实值（0 就是 0 个源回应）；以前 0 会被本地源总数顶掉，看起来像“都回应了”。
                 alive = local.alive
                 sources = local.sources
@@ -1627,55 +1650,78 @@ fun CategoryScreenServerV2(
     }
 
     /**
-     * 筛选后本地底池往往只有头一屏，用户会误以为“只有这几部”。
-     * 先把本地能命中的几部立刻上屏，再按带筛选的页码一页页向服务端补；
-     * 服务端底池有缓存时这一步是毫秒级，没缓存时也是先来几部就多几部。
+     * 筛选补页：每种筛选条件（分类 + 类型/地区/年份/排序）各自维护独立游标（FilterFillStore），
+     * 从上次保存的 nextPage 接着扫，直到这一轮补到新片或服务端 hasMore=false（离线分页到上限）；
+     * 换筛选只用新筛选自己的状态，不混旧结果。单轮页数上限扫满但没到底时保留游标、endReached 保持 false。
      */
     fun fillFiltered(token: Int) {
-        // 请求开始时就把筛选条件定格：加载期间用户拨草稿不能影响在途分页（否则后面的页会用新条件混进旧结果）
-        val g = dGenre
-        val a = dArea
-        val y = dYear
-        val s = dSort
+        // 请求开始时定格当前生效筛选；加载期间用户拨草稿不影响在途分页。
+        val g = genre
+        val a = area
+        val y = year
+        val s = sort
+        val cat = catKey()
+        val fk = filterFillKey(cat, g, a, y, s)
+        fillOwner = token
         scope.launch {
             var wait = 0
-            while ((loading || loadingMore) && wait < 20) {
+            // 首屏基础底池还在加载时先等它，避免底池和补页交替覆盖；旧筛选在途任务靠 token 作废。
+            while (loading && wait < 24 && token == fillSeq) {
                 delay(250)
                 wait++
             }
+            if (token != fillSeq || fillOwner != token) return@launch
             loadingMore = true
+            var scannedThisRun = 0
             try {
-                var p = 1
-                val cat = if (key == "all") "home" else key
-                var offline = offlineState
-                while (token == fillSeq && p <= 6 && items.size < 80) {
-                    // 服务端不可用（电脑不在线 / 接口报错）：退回本地源分页补，而不是只给首批缓存就停。
-                    // 已经知道离线了就别每页再等一次 PC 超时（以前离线每轮还先打 ServerApi.list）。
+                var st = FilterFillStore.get(fk) ?: FilterFill(fk)
+                // 回到同一筛选先展示该筛选自己已补到的页（不混别的筛选结果）。
+                if (st.items.isNotEmpty()) {
+                    val pool = (baseItems + st.items).distinctBy { itemKey(it) }
+                    items = filtered(pool, g, a, y, s)
+                    facets = Repo.facetsFor(pool)
+                }
+                endReached = st.bottom
+                var offline = st.offline || offlineState
+                while (token == fillSeq && fillOwner == token && !st.bottom && scannedThisRun < FILTER_FILL_MAX_PAGES) {
+                    val p = st.nextPage
+                    // 已经知道离线就不每页再等一次 PC 超时；在线失败则退回本地源分页，并把游标记住是离线模式。
                     val online = if (offline) null else ServerApi.list(cat, p, g, a, y, s)
+                    if (token != fillSeq || fillOwner != token) break
+                    val useOffline = online == null
+                    if (useOffline) offline = true
                     val res = if (online != null) online else {
-                        offline = true
                         offlineState = true
                         Repo.category(cat, p, g, a, y)
                     }
-                    if (token != fillSeq) break
-                    if (res.items.isNotEmpty()) {
-                        baseItems = groupLanguageVariants((baseItems + res.items).distinctBy { itemKey(it) })
-                        // 补回来的页统一重排：直接追加会破坏用户选的排序（评分↓ / 最热）
-                        items = filtered(baseItems, g, a, y, s)
-                        facets = Repo.facetsFor(baseItems)
+                    if (token != fillSeq || fillOwner != token) break
+                    val before = st.items.size
+                    // applyFilterFillPage 门控乱序页并去重已见 wid；nextPage 只由这一页推进。
+                    st = applyFilterFillPage(st, p, res.items, res.hasMore, offline = useOffline)
+                    FilterFillStore.put(st)
+                    scannedThisRun++
+                    endReached = st.bottom
+                    val added = st.items.size - before
+                    if (res.items.isNotEmpty() || added > 0) {
+                        // 当前展示 = 未筛选底池 + 本筛选游标结果；统一按当前筛选重排再上屏。
+                        val pool = (baseItems + st.items).distinctBy { itemKey(it) }
+                        items = filtered(pool, g, a, y, s)
+                        facets = Repo.facetsFor(pool)
                         alive = maxOf(alive, res.alive)
                         sources = maxOf(sources, res.sources)
+                        moreError = null
                     }
-                    // 空页不等于到底：在线看服务端 hasMore（可能筛选后本页全空，后续页才有），
-                    // 离线按子分类轮转，中间空一批也可能后面还有，继续翻到页数上限。
-                    val more = if (online != null) online.hasMore else p < 6
-                    if (!more) break
-                    p++
-                    delay(80)
+                    if (added > 0) break // 本轮到找到新内容即可停；下次加载更多从 nextPage 接着扫。
+                    if (st.bottom) break
+                    // 空页或整页重复且服务端还有下一页：继续扫，受单轮页数上限约束。
+                    delay(60)
                 }
+                // 单轮上限用完且 st.bottom=false：游标保留在 FilterFillStore，endReached 保持 false，不谎报到底。
+            } catch (_: Throwable) {
+                if (token == fillSeq && fillOwner == token) moreError = "加载更多失败，点我重试"
             } finally {
-                // 只有最新一次补全才准清 loadingMore，旧的作废任务不能提前放行后续分页
-                if (token == fillSeq) loadingMore = false
+                // 只有仍属当前筛选的最新补页任务才清 loadingMore，作废的旧任务不能放行新分页。
+                if (token == fillSeq && fillOwner == token) loadingMore = false
             }
         }
     }
@@ -1683,13 +1729,24 @@ fun CategoryScreenServerV2(
     fun applyDraft() {
         genre = dGenre; area = dArea; year = dYear; sort = dSort
         filtersOpen = false
+        moreError = null
+        // 换筛选（或点查找）保留各筛选自己的游标表，但当前展示只用新筛选 key 的补页结果 + 底池重算；
+        // 上一筛选补到的结果不进新筛选展示（除非它本来就是能通过新条件的底池/缓存）。
+        val fk = filterFillKey(catKey(), genre, area, year, sort)
+        val saved = FilterFillStore.get(fk)
+        error = null
         if (baseItems.isNotEmpty()) {
-            items = filtered(baseItems, dGenre, dArea, dYear, dSort)
-            facets = Repo.facetsFor(baseItems)
-            error = null
+            val pool = (baseItems + saved?.items.orEmpty()).distinctBy { itemKey(it) }
+            items = filtered(pool, genre, area, year, sort)
+            facets = Repo.facetsFor(pool)
+            endReached = saved?.bottom ?: false
             fillFiltered(++fillSeq)
         } else {
+            // 底池还没来：先让默认分类加载；加载完不覆盖筛选游标状态（endReached 由 saved 保留）。
+            endReached = saved?.bottom ?: false
             scope.launch { load(1, false) }
+            // 补页任务会先等底池加载完，再从该筛选自己的游标继续扫。
+            fillFiltered(++fillSeq)
         }
     }
 
@@ -1699,18 +1756,21 @@ fun CategoryScreenServerV2(
             facets = hit.facets
             alive = hit.alive
             sources = hit.sources
-            items = filtered(baseItems, genre, area, year, sort)
+            refreshItems()
             loading = false
         }
         load(1, false)
     }
 
     // 滑到距底部约 8 张时自动续拉，不把“加载更多”当成用户的活儿。
+    // 筛选时续扫走独立游标（fillFiltered），不能拿底池页号 page 当筛选页号。
     LaunchedEffect(gridState, page, loading, loadingMore, endReached, items.size) {
         snapshotFlow { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
             .collect { last ->
-                if (items.size >= 30 && last >= items.lastIndex - 8 && !endReached && !loading && !loadingMore) {
-                    scope.launch { load(page + 1, true) }
+                val minCount = if (filterActive()) 10 else 30
+                if (items.size >= minCount && last >= items.lastIndex - 8 && !endReached && !loading && !loadingMore) {
+                    if (filterActive()) fillFiltered(++fillSeq)
+                    else scope.launch { load(page + 1, true) }
                 }
             }
     }
@@ -1827,54 +1887,89 @@ fun CategoryScreenServerV2(
             }
         }
         if (items.isEmpty() && !loading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val hasFilter = filterActive()
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(error ?: "这个分类暂时没有内容", color = TextSub, fontSize = 12.sp)
+                    Text(
+                        error ?: when {
+                            hasFilter && !endReached -> "这个筛选暂时还没扫到内容"
+                            hasFilter -> "这个筛选没有匹配的内容"
+                            else -> "这个分类暂时没有内容"
+                        },
+                        color = TextSub, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
                     Spacer(Modifier.height(10.dp))
-                    Text("重试", color = Accent, fontSize = 11.sp, modifier = Modifier.clickable { scope.launch { load(1, false) } })
+                    Text(
+                        when {
+                            hasFilter && !endReached -> "继续查找"
+                            hasFilter -> "换个条件试试"
+                            else -> "重试"
+                        },
+                        color = if (hasFilter && endReached) TextDim else Accent,
+                        fontSize = 11.sp,
+                        modifier = Modifier.clickable(enabled = loadingMore.not() && !(hasFilter && endReached)) {
+                            if (hasFilter) fillFiltered(++fillSeq)
+                            else scope.launch { load(1, false) }
+                        }.padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
                 }
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                state = gridState,
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                items(items) { item ->
-                    PosterCardV2(item, modifier = Modifier.fillMaxWidth(), onClick = { onOpen(item) })
-                }
-                if (loadingMore) {
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(16.dp), color = Accent, strokeWidth = 2.dp)
-                        }
+            // A23：按可用宽度和最小卡片宽度自适应列数（手机竖屏约 3 列，横屏/平板自动更多列，封顶 6 列）。
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                val columns = gridColumnsFor(
+                    contentWidthDp = (maxWidth - 40.dp).value,
+                    minCardDp = 96f,
+                    spacingDp = 12f,
+                    minColumns = 3,
+                    maxColumns = 6
+                )
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    state = gridState,
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(items) { item ->
+                        PosterCardV2(item, modifier = Modifier.fillMaxWidth(), onClick = { onOpen(item) })
                     }
-                } else if (!endReached && !loading) {
-                    // 自动续拉要等条数 >= 30 才会触发；不足一屏或不满 30 条时这里给一个手动入口。
-                    // 失败后按钮变成重试文案（load 的 catch 置 moreError），服务端说没更多了则出「没有更多了」。
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                moreError ?: "加载更多",
-                                color = if (moreError != null) Color(0xFFFF8A7A) else Accent,
-                                fontSize = 12.sp,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable(enabled = !loading) {
-                                        moreError = null
-                                        scope.launch { load(page + 1, true) }
-                                    }
-                                    .padding(horizontal = 18.dp, vertical = 10.dp)
-                            )
+                    if (loadingMore) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(16.dp), color = Accent, strokeWidth = 2.dp)
+                            }
                         }
-                    }
-                } else if (endReached && items.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                            Text("没有更多了", color = TextDim, fontSize = 11.sp)
+                    } else if (!endReached && !loading) {
+                        // 自动续拉要等条数够才触发；不足一屏或没到自动阈值时这里给手动入口。
+                        // 筛选时点这个走独立筛选游标（fillFiltered）继续补，不拿底池页码 page 当筛选页码。
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    moreError ?: if (filterActive()) "继续加载筛选结果" else "加载更多",
+                                    color = if (moreError != null) Color(0xFFFF8A7A) else Accent,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable(enabled = !loading) {
+                                            if (filterActive()) {
+                                                fillFiltered(++fillSeq)
+                                            } else {
+                                                moreError = null
+                                                scope.launch { load(page + 1, true) }
+                                            }
+                                        }
+                                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                                )
+                            }
+                        }
+                    } else if (endReached && items.isNotEmpty()) {
+                        // 只在真实到底（服务端 hasMore=false 或离线明确到上限）时显示，不谎报到底。
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                                Text("没有更多了", color = TextDim, fontSize = 11.sp)
+                            }
                         }
                     }
                 }
@@ -2024,7 +2119,8 @@ fun DetailScreenV2(
     var selectedEp by remember(item.sid, item.id) { mutableStateOf(0) }
     // 用户手动选过线路/集之后，后台刷新回来的新数据不能再把选择重置回历史位置。
     var userPicked by remember(item.sid, item.id) { mutableStateOf(false) }
-    var showAllEpisodes by remember(item.sid, item.id) { mutableStateOf(false) }
+    // A17：超大选集分段显示（每 100 集一段），只渲染当前段的选集按钮，不再一次创建全部上千个。
+    var epSegment by remember(item.sid, item.id) { mutableStateOf(0) }
     var descOpen by remember(item.sid, item.id) { mutableStateOf(false) }
     var favorite by remember(item.sid, item.id) { mutableStateOf(Library.isFavorite(item)) }
     var autoPlayed by remember(item.sid, item.id) { mutableStateOf(false) }
@@ -2097,7 +2193,10 @@ fun DetailScreenV2(
         (detail?.lang ?: shown.lang).takeIf { it.isNotBlank() }?.let(::add)
     }
     val meta = metaParts.joinToString(" · ")
-    val visibleEpisodes = if (showAllEpisodes) episodes else episodes.take(60)
+    // 选中/正在播的集换了分段（续播定位、换线路、跳集）时，自动切到包含它的分段，保证当前集可见。
+    LaunchedEffect(selectedEp, selectedLine, episodes.size) {
+        epSegment = episodeSegmentOf(selectedEp, episodes.size)
+    }
 
     // 从「最近观看」点进来时直接续播；缓存里的线路也可立即起播，不再等 8 秒汇总。
     LaunchedEffect(item.sid, item.id, loading, detail, autoPlay) {
@@ -2451,6 +2550,10 @@ fun DetailScreenV2(
                         }
                     }
 
+                        val segCount = episodeSegmentCount(eps.size)
+                        val curSeg = epSegment.coerceIn(0, maxOf(0, segCount - 1))
+                        val segRange = episodeSegmentRange(eps.size, curSeg)
+                        val selectedSeg = episodeSegmentOf(playIdx, eps.size)
                         Row(
                             Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -2459,27 +2562,48 @@ fun DetailScreenV2(
                             Spacer(Modifier.width(7.dp))
                             Text("${eps.size} 集", color = TextDim, fontSize = 11.sp)
                             Spacer(Modifier.weight(1f))
-                            if (eps.size > 60) {
+                            if (segCount > 1) {
                                 Text(
-                                    if (showAllEpisodes) "收起" else "展开全部",
+                                    "第 ${segRange.first + 1}-${segRange.last + 1} 集",
                                     color = AccentSoft,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier
-                                        .clickable { showAllEpisodes = !showAllEpisodes }
-                                        .minimumInteractiveComponentSize()
+                                    fontSize = 11.sp
                                 )
                             }
                         }
                         if (eps.isEmpty()) {
                             Text("这条线路暂时没有选集，换一条线路试试", color = TextDim, fontSize = 12.sp)
                         } else {
-                            visibleEpisodes.chunked(4).forEachIndexed { rowIdx, row ->
+                            // 分段切换条：每 100 集一个段，点击切换当前段；浏览别的段时可一键回到正在播的集所在段。
+                            if (segCount > 1) {
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    if (curSeg != selectedSeg) {
+                                        item(key = "back-current") {
+                                            FilterChipV2(
+                                                "回当前 ${episodeChipLabel(eps.getOrNull(playIdx)?.name ?: "第${playIdx + 1}集")}",
+                                                active = false
+                                            ) { epSegment = selectedSeg }
+                                        }
+                                    }
+                                    items(segCount) { seg ->
+                                        val r = episodeSegmentRange(eps.size, seg)
+                                        FilterChipV2(
+                                            "${r.first + 1}-${r.last + 1}",
+                                            active = seg == curSeg
+                                        ) { epSegment = seg }
+                                    }
+                                }
+                            }
+                            // 只渲染当前分段的集（每段 <=100），不再把所有集一次性塞进一个 item。
+                            eps.subList(segRange.first, segRange.last + 1).chunked(4).forEachIndexed { rowIdx, row ->
                                 Row(
                                     Modifier.fillMaxWidth().padding(bottom = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
                                     row.forEachIndexed { i, ep ->
-                                        val idx = rowIdx * 4 + i
+                                        val idx = segRange.first + rowIdx * 4 + i
                                         val selected = idx == playIdx
                                         Box(
                                             Modifier

@@ -1,7 +1,7 @@
 {
-  "versionCode": 36,
-  "versionName": "0.3.31",
+  "versionCode": 37,
+  "versionName": "0.3.32",
   "updated": "2026-12-23",
   "apk": "https://lxl-65.github.io/yingyin/yingyin-latest.apk",
-  "notes": "修复：集名保留季/上下篇不撞号，续播与换线按实际线路对齐；播放失败可分类重试，暂停不自动续播；移除小鸡看看片源；搜索/筛选/连播控制更准。"
+  "notes": "第三轮体验评审收尾：A13 媒体会话/耳机拔出、A17 分段选集、A22 独立筛选游标、A23 自适应网格、A24 目录/播放分测；Web 全屏控制与缓存、可访问性、长列表增量与返回恢复；新增 PC/TV 验证版。"
 }

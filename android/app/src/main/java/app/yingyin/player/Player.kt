@@ -1,11 +1,22 @@
 package app.yingyin.player
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.foundation.background
@@ -68,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
@@ -199,7 +211,17 @@ fun PlayerScreen(
 ) {
     val ctx = LocalContext.current
     val view = LocalView.current
-    val exo = remember { ExoPlayer.Builder(ctx).build() }
+    val exo = remember {
+        // 显式声明媒体用途并开启音频焦点处理（handleAudioFocus=true）：
+        // 来电/其它 App 抢焦点时 ExoPlayer 会按系统焦点策略暂停/恢复，不再只是普通播放器。
+        val attrs = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
+        ExoPlayer.Builder(ctx)
+            .setAudioAttributes(attrs, true)
+            .build()
+    }
 
     // 同一条剧集在不同线路里的候选地址：按集名/集号对齐（不按序号），用户选中的线路排第一。
     var playingEp by remember(epIdx) { mutableIntStateOf(epIdx) }
@@ -234,7 +256,11 @@ fun PlayerScreen(
     var position by remember { mutableLongStateOf(startMs.coerceAtLeast(0L)) }
     var duration by remember { mutableLongStateOf(0L) }
     var dragging by remember { mutableStateOf(false) }
-    var speed by remember { mutableFloatStateOf(1f) }
+    // A15（可选补齐）：倍速偏好记住上次选择，下次进播放器/换集沿用；只接受面板里提供的档位。
+    var speed by remember {
+        val saved = ctx.getSharedPreferences("yingyin", 0).getFloat("playerSpeed", 1f)
+        mutableFloatStateOf(if (SPEEDS.any { it == saved }) saved else 1f)
+    }
     var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
 
     // 音轨/字幕：按「组内实际轨道」枚举，而不是按 group 个数；字幕有 自动/关闭/指定 三态。
@@ -578,6 +604,129 @@ fun PlayerScreen(
     val curLine = curPosPair?.second
     val curEpAt = curPosPair?.first ?: playingEp
     val curEps = curLine?.eps.orEmpty()
+
+    // A13：平台 MediaSession（minSdk 21 原生可用，不新增依赖）接入播放/暂停/上下集/seek，
+    // 锁屏、蓝牙耳机、通知栏媒体控件都能控制播放，并和页面状态双向同步。
+    val mediaSession = remember { MediaSession(ctx.applicationContext, "YingyinPlayer") }
+    val curEpLabel = curEps.getOrNull(curEpAt)?.name?.takeIf { it.isNotBlank() } ?: "第${curEpAt + 1}集"
+    val canSkipPrev = prevInCurrentLine() != null
+    val canSkipNext = hasNextEpisode()
+
+    LaunchedEffect(title, curEpLabel) {
+        // 元数据：片名 + 当前集名（自动切线/换集后 curEpLabel 变化会跟着更新）。
+        mediaSession.setMetadata(
+            MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, curEpLabel)
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, curEpLabel)
+                .build()
+        )
+    }
+
+    LaunchedEffect(
+        mediaSession, playbackState, isPlaying, wantPlay, failure, curEpLabel, speed,
+        canSkipPrev, canSkipNext, position / 1000L
+    ) {
+        // 播放状态同步给系统：锁屏/耳机/车机看到的播放/暂停、当前进度、上下一集能力。
+        val actions = PlaybackState.ACTION_PLAY or
+            PlaybackState.ACTION_PAUSE or
+            PlaybackState.ACTION_PLAY_PAUSE or
+            PlaybackState.ACTION_SEEK_TO or
+            PlaybackState.ACTION_STOP or
+            (if (canSkipNext) PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_FAST_FORWARD else 0L) or
+            (if (canSkipPrev) PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_REWIND else 0L)
+        val mediaState = when {
+            failure != null -> PlaybackState.STATE_ERROR
+            playbackState == Player.STATE_ENDED -> PlaybackState.STATE_STOPPED
+            playbackState == Player.STATE_BUFFERING ->
+                if (wantPlay) PlaybackState.STATE_BUFFERING else PlaybackState.STATE_PAUSED
+            isPlaying -> PlaybackState.STATE_PLAYING
+            wantPlay && playbackState == Player.STATE_READY -> PlaybackState.STATE_PLAYING
+            else -> PlaybackState.STATE_PAUSED
+        }
+        mediaSession.setPlaybackState(
+            PlaybackState.Builder()
+                .setActions(actions)
+                .setState(
+                    mediaState,
+                    exo.currentPosition.coerceAtLeast(0L),
+                    if (mediaState == PlaybackState.STATE_PLAYING) speed else 0f,
+                    SystemClock.elapsedRealtime()
+                )
+                .build()
+        )
+    }
+
+    DisposableEffect(mediaSession) {
+        val handler = Handler(Looper.getMainLooper())
+        mediaSession.setCallback(object : MediaSession.Callback() {
+            override fun onPlay() {
+                wantPlay = true
+                resetEndedState()
+                exo.play()
+            }
+
+            override fun onPause() {
+                wantPlay = false
+                exo.pause()
+            }
+
+            override fun onStop() {
+                wantPlay = false
+                exo.pause()
+            }
+
+            override fun onSkipToNext() {
+                if (hasNextEpisode()) nextEpisode()
+            }
+
+            override fun onSkipToPrevious() {
+                prevInCurrentLine()?.let { jumpToEpisode(it.first) }
+            }
+
+            override fun onSeekTo(pos: Long) {
+                exo.seekTo(pos.coerceAtLeast(0L))
+                resetEndedState()
+            }
+        }, handler)
+        mediaSession.isActive = true
+        val noisyReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                    // 拔出耳机/蓝牙断开：立即暂停并清掉播放意图，不能把声音突然切去外放。
+                    wantPlay = false
+                    resetEndedState()
+                    exo.pause()
+                }
+            }
+        }
+        val noisyFilter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+        try {
+            ContextCompat.registerReceiver(
+                ctx.applicationContext,
+                noisyReceiver,
+                noisyFilter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        } catch (_: Throwable) {
+            // 个别 ROM 注册失败时不让播放页崩；音频焦点暂停仍由 ExoPlayer 负责。
+        }
+        onDispose {
+            try {
+                ctx.applicationContext.unregisterReceiver(noisyReceiver)
+            } catch (_: Throwable) {
+            }
+            mediaSession.isActive = false
+            mediaSession.setCallback(null)
+            mediaSession.release()
+        }
+    }
+
+    // 倍速偏好（含首次进入播放器时恢复保存的速度）；换集/切线路 ExoPlayer 会保留当前速度，这里也兜底同步。
+    LaunchedEffect(speed) {
+        exo.setPlaybackSpeed(speed)
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -926,6 +1075,8 @@ fun PlayerScreen(
                                 ) {
                                     speed = s
                                     exo.setPlaybackSpeed(s)
+                                    // 记住倍速偏好（下次进播放器沿用）
+                                    ctx.getSharedPreferences("yingyin", 0).edit().putFloat("playerSpeed", s).apply()
                                     panel = null
                                 }
                             }

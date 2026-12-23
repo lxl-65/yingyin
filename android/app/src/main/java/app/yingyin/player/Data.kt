@@ -69,8 +69,126 @@ fun categorySlot(ids: List<String>, page: Int): Pair<String, Int> {
     return ids[slot % ids.size] to (1 + slot / ids.size)
 }
 
-/** 测试自定义源的结果：不抛异常，直接把可读结论给界面。 */
-data class SourceTest(val ok: Boolean, val message: String, val ms: Long = 0L)
+/**
+ * 测试自定义源的结果：目录（能解析出片库）与播放（第一条视频真能读出媒体内容）分开报。
+ * 兼容旧调用：ok/message 仍表示目录测试结果；播放失败不影响保存（只要目录通过就能保存）。
+ */
+data class SourceTest(
+    val ok: Boolean,
+    val message: String,
+    val ms: Long = 0L,
+    val catalogOk: Boolean = ok,
+    val catalogMessage: String = message,
+    /** null = 没有可测视频/未测，true = 第一条视频可读，false = 播放测试失败。 */
+    val playbackOk: Boolean? = null,
+    val playbackMessage: String = "",
+    val playbackMs: Long = 0L
+) {
+    val catalogLabel: String get() = if (catalogOk) "目录通过" else "目录失败"
+    val playbackLabel: String
+        get() = when (playbackOk) {
+            true -> "播放通过"
+            false -> "播放失败"
+            null -> "播放未验证"
+        }
+    /** 保存只看目录：目录能解析就能先存下来，播放是否验证通过只作为状态展示。 */
+    val canSave: Boolean get() = catalogOk
+}
+
+/**
+ * 分类「筛选补页」的独立游标。每个筛选键（分类 + 类型/地区/年份/排序）各存一份，
+ * 换筛选不会沿用别的筛选扫过的页码/去重集合，也不会把它扫过的结果混进来。
+ * 只有真的拿到服务端 hasMore=false（或离线分页明确到上限）才把 bottom 置 true；
+ * 单轮扫描因性能上限停下时 bottom 仍为 false，下次从 nextPage 接着扫。
+ */
+data class FilterFill(
+    val key: String,
+    val nextPage: Int = 1,
+    val scannedPages: Int = 0,
+    val seenWids: Set<String> = emptySet(),
+    val bottom: Boolean = false,
+    val offline: Boolean = false,
+    val items: List<Item> = emptyList()
+)
+
+fun filterFillKey(cat: String, genre: String = "", area: String = "", year: String = "", sort: String = "new"): String =
+    listOf(cat.trim(), genre.trim(), area.trim(), year.trim(), sort.trim()).joinToString("|")
+
+/** 只接收游标期待的那一页：旧页/乱序页直接忽略，不推进游标也不污染已见作品集合。 */
+fun applyFilterFillPage(
+    state: FilterFill,
+    page: Int,
+    incoming: List<Item>,
+    hasMore: Boolean,
+    offline: Boolean = state.offline
+): FilterFill {
+    if (page != state.nextPage) return state
+    val fresh = incoming.filter { itemKey(it) !in state.seenWids }.distinctBy { itemKey(it) }
+    return state.copy(
+        nextPage = page + 1,
+        scannedPages = state.scannedPages + 1,
+        seenWids = state.seenWids + fresh.map { itemKey(it) },
+        bottom = !hasMore,
+        offline = offline,
+        items = state.items + fresh
+    )
+}
+
+/** 单轮筛选补页的页数上限：扫满就停（保持 bottom=false/endReached=false），下次用户继续时接着扫。 */
+const val FILTER_FILL_MAX_PAGES = 6
+
+/** 进程内保存各筛选进度：离开分类页再回来选同一筛选可接着上次游标继续，不重新从头扫。 */
+object FilterFillStore {
+    private const val MAX_ENTRIES = 24
+    private val map = LinkedHashMap<String, FilterFill>()
+
+    @Synchronized fun get(key: String): FilterFill? = map[key]
+
+    @Synchronized fun put(state: FilterFill) {
+        map.remove(state.key)
+        map[state.key] = state
+        while (map.size > MAX_ENTRIES) {
+            val oldest = map.keys.firstOrNull() ?: break
+            map.remove(oldest)
+        }
+    }
+
+    @Synchronized fun clear() {
+        map.clear()
+    }
+}
+
+/** 详情页超大选集分段（每 100 集一段），避免一个 item 里一次创建上千个选集按钮。 */
+const val EPISODE_PAGE_SIZE = 100
+
+fun episodeSegmentCount(total: Int, pageSize: Int = EPISODE_PAGE_SIZE): Int =
+    if (total <= 0 || pageSize <= 0) 0 else (total + pageSize - 1) / pageSize
+
+fun episodeSegmentOf(epIdx: Int, total: Int, pageSize: Int = EPISODE_PAGE_SIZE): Int =
+    if (total <= 0 || pageSize <= 0) 0 else epIdx.coerceIn(0, total - 1) / pageSize
+
+/** 某个分段覆盖的 0 起始下标区间；空集合或非法分段返回空区间。 */
+fun episodeSegmentRange(total: Int, segment: Int, pageSize: Int = EPISODE_PAGE_SIZE): IntRange {
+    val count = episodeSegmentCount(total, pageSize)
+    if (count == 0) return IntRange.EMPTY
+    val seg = segment.coerceIn(0, count - 1)
+    val start = seg * pageSize
+    return start until minOf(total, start + pageSize)
+}
+
+/** 分类网格按可用内容宽度估算列数：手机竖屏约 3 列，横屏/平板随宽度增加（封顶 6 列）。 */
+fun gridColumnsFor(
+    contentWidthDp: Float,
+    minCardDp: Float = 96f,
+    spacingDp: Float = 12f,
+    minColumns: Int = 3,
+    maxColumns: Int = 6
+): Int {
+    val lo = minColumns.coerceAtLeast(1)
+    val hi = maxColumns.coerceAtLeast(lo)
+    if (contentWidthDp <= 0f || minCardDp <= 0f) return lo
+    return ((contentWidthDp + spacingDp) / (minCardDp + spacingDp)).toInt().coerceIn(lo, hi)
+}
 
 data class Item(
     val id: String,
@@ -805,22 +923,86 @@ object Repo {
         persistCustomSources()
     }
 
-    /** 测试源时只拉第一页；能解析出片名就算通过，不把整站抓下来。 */
+    /**
+     * 测试源分两步：先只拉第一页验目录（能解析出片名就算目录通过），
+     * 再取详情第一条视频用现成 probeLines/peekBody 验媒体（只读前 1KB，不下载整集）。
+     * 目录通过就允许保存；播放失败/未验证只作为状态展示，不拦保存。
+     */
     suspend fun testSource(api: String): SourceTest = withContext(Dispatchers.IO) {
         val a = normalizeSourceApi(api)
-        if (a.isBlank()) return@withContext SourceTest(false, "接口地址不能为空")
+        if (a.isBlank()) {
+            val msg = "接口地址不能为空"
+            return@withContext SourceTest(
+                false, msg, 0L,
+                catalogOk = false, catalogMessage = msg,
+                playbackOk = null, playbackMessage = "未测播放"
+            )
+        }
         val started = System.currentTimeMillis()
         val raw = text(Cms.url(a, pg = 1))
         val ms = System.currentTimeMillis() - started
         if (raw == null) {
-            return@withContext SourceTest(false, "连不上，检查地址、网络或 HTTPS", ms)
+            val msg = "连不上，检查地址、网络或 HTTPS"
+            return@withContext SourceTest(
+                false, msg, ms,
+                catalogOk = false, catalogMessage = msg,
+                playbackOk = null, playbackMessage = "目录不可用，未测播放"
+            )
         }
         val list = Cms.parseList(raw, "test")
         if (list.isEmpty()) {
-            SourceTest(false, "接口能打开，但没解析到片库；需要 Apple CMS 格式（ac=videolist）", ms)
-        } else {
-            SourceTest(true, "连接成功，第一页 ${list.size} 部", ms)
+            val msg = "接口能打开，但没解析到片库；需要 Apple CMS 格式（ac=videolist）"
+            return@withContext SourceTest(
+                false, msg, ms,
+                catalogOk = false, catalogMessage = msg,
+                playbackOk = null, playbackMessage = "目录为空，未测播放"
+            )
         }
+        val catalogMsg = "连接成功，第一页 ${list.size} 部"
+        val playStarted = System.currentTimeMillis()
+        var playbackOk: Boolean? = null
+        var playbackMsg = ""
+        try {
+            val first = list.first()
+            // 用第一条片子的详情找第一条视频：详情只取这一条，避免把整个源扫一遍。
+            val detailRaw = fetch(detailHttp, Cms.url(a, ids = first.id))
+            val detail = Cms.parseDetail(detailRaw, "test")
+            val firstLine = detail?.lines?.firstOrNull { it.eps.isNotEmpty() }
+            val ep = firstLine?.eps?.firstOrNull { looksMedia(it.url) } ?: firstLine?.eps?.firstOrNull()
+            if (firstLine == null || ep == null) {
+                playbackOk = null
+                playbackMsg = "详情里没找到可测视频（未验证播放）"
+            } else {
+                // probeLines 内部就是 Range 请求 + peekBody 前 1KB 判断是否真为媒体流。
+                val probed = withTimeoutOrNull(4_500L) {
+                    probeLines(listOf(firstLine.copy(eps = listOf(ep))))
+                }?.firstOrNull()
+                playbackOk = when {
+                    probed == null -> null
+                    probed.bad -> false
+                    else -> true
+                }
+                playbackMsg = when (playbackOk) {
+                    true -> "第一条视频可读（${ep.name} · ${probed?.latency ?: 0}ms）"
+                    false -> "第一条视频打不开或不是媒体流（${ep.name}）"
+                    else -> "播放测试超时（未验证播放）"
+                }
+            }
+        } catch (_: Throwable) {
+            // 目录已通过，播放测试异常只记为失败状态，不能把整个测试判成目录失败。
+            playbackOk = false
+            playbackMsg = "播放测试出错，无法确认媒体可读"
+        }
+        SourceTest(
+            ok = true,
+            message = catalogMsg,
+            ms = ms,
+            catalogOk = true,
+            catalogMessage = catalogMsg,
+            playbackOk = playbackOk,
+            playbackMessage = playbackMsg,
+            playbackMs = System.currentTimeMillis() - playStarted
+        )
     }
 
     suspend fun sync(urls: List<String>): Boolean = withContext(Dispatchers.IO) {

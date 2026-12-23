@@ -52,6 +52,22 @@ import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.launch
 
 /**
+ * A24：记住每个接口地址最近一次测试结果（目录/播放分开）。
+ * 自定义源即使播放未验证/失败也允许保存，源列表仍如实显示「目录通过 · 播放失败/未验证」。
+ */
+object SourceTestStore {
+    private val map = HashMap<String, SourceTest>()
+
+    @Synchronized fun put(api: String, result: SourceTest) {
+        map[Repo.normalizeSourceApi(api)] = result
+    }
+
+    @Synchronized fun get(api: String): SourceTest? = map[Repo.normalizeSourceApi(api)]
+
+    @Synchronized fun clear() = map.clear()
+}
+
+/**
  * 播放源管理。
  *
  * 内置源随订阅更新，只读；用户自己加的源存在本机，可改可删。
@@ -152,6 +168,7 @@ fun SourcesScreenV2(onBack: () -> Unit) {
 
 @Composable
 private fun SourceRowV2(source: Source, onClick: () -> Unit) {
+    val lastTest = SourceTestStore.get(source.api)
     Row(
         Modifier.fillMaxWidth().clickable { onClick() }.padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -188,6 +205,19 @@ private fun SourceRowV2(source: Source, onClick: () -> Unit) {
                 Spacer(Modifier.height(2.dp))
                 Text("上次响应 ${source.ms}ms", color = TextDim.copy(alpha = 0.7f), fontSize = 11.sp)
             }
+            if (lastTest != null) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "${lastTest.catalogLabel} · ${lastTest.playbackLabel}",
+                    color = when {
+                        lastTest.catalogOk && lastTest.playbackOk == true -> Mint
+                        lastTest.catalogOk -> Color(0xFFE8A66A)
+                        else -> Color(0xFFE28A75)
+                    },
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
         Icon(Icons.Outlined.ChevronRight, "查看详情", tint = TextDim, modifier = Modifier.size(17.dp))
     }
@@ -199,14 +229,13 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
     var name by remember(source?.key) { mutableStateOf(source?.name ?: "") }
     var api by remember(source?.key) { mutableStateOf(source?.api ?: "") }
     var testing by remember { mutableStateOf(false) }
-    var testText by remember { mutableStateOf<String?>(null) }
-    var testOk by remember { mutableStateOf(false) }
+    // 测试结果绑定当前被测地址：编辑地址后旧结果立即作废，异步回来的旧请求也不覆盖新状态。
+    var testResult by remember { mutableStateOf<SourceTest?>(null) }
     var testedApi by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    // 测试结果绑定被测地址：编辑地址后旧结果立即作废，异步回来的旧请求也不覆盖新状态。
-    LaunchedEffect(api) { testText = null; testOk = false; testedApi = "" }
+    LaunchedEffect(api) { testResult = null; testedApi = "" }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -261,14 +290,15 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
                                 error = "先填接口地址"
                             } else {
                                 testing = true
-                                testText = null
+                                testResult = null
                                 error = null
                                 val target = api
                                 scope.launch {
+                                    // 目录测试 + 播放测试一起跑：目录通过即可保存，播放结果单独展示。
                                     val r = Repo.testSource(target)
+                                    SourceTestStore.put(target, r)
                                     if (Repo.normalizeSourceApi(api) == Repo.normalizeSourceApi(target)) {
-                                        testOk = r.ok
-                                        testText = r.message
+                                        testResult = r
                                         testedApi = target
                                     }
                                     testing = false
@@ -281,18 +311,57 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
                     if (testing) {
                         CircularProgressIndicator(color = Accent, modifier = Modifier.size(13.dp), strokeWidth = 1.5.dp)
                     } else {
-                        Text("测试连接", color = AccentSoft, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text("测试目录与播放", color = AccentSoft, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
                 }
                 Spacer(Modifier.width(10.dp))
-                testText?.let {
+                if (testing) {
+                    Text("正在验目录和第一条视频…", color = TextDim, fontSize = 11.sp)
+                } else if (testResult != null) {
                     Text(
-                        it,
-                        color = if (testOk) Mint else Color(0xFFE28A75),
+                        "${testResult!!.catalogLabel} · ${testResult!!.playbackLabel}",
+                        color = when {
+                            testResult!!.catalogOk && testResult!!.playbackOk == true -> Mint
+                            testResult!!.catalogOk -> Color(0xFFE8A66A)
+                            else -> Color(0xFFE28A75)
+                        },
                         fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        modifier = Modifier.weight(1f)
+                        fontWeight = FontWeight.Medium
                     )
+                }
+            }
+
+            // 目录测试与播放测试分开显示：能出现「目录通过 + 播放失败/未验证」，且不阻止保存。
+            testResult?.let { r ->
+                Spacer(Modifier.height(9.dp))
+                Column(
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CardBg)
+                        .border(1.dp, Stroke.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    SourceTestLine("目录测试", r.catalogLabel, r.catalogOk, r.catalogMessage, r.ms)
+                    Spacer(Modifier.height(6.dp))
+                    SourceTestLine(
+                        "播放测试",
+                        r.playbackLabel,
+                        r.playbackOk == true,
+                        r.playbackMessage.ifBlank { "未测播放" },
+                        r.playbackMs,
+                        pending = r.playbackOk == null
+                    )
+                    if (editable) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (r.canSave && r.playbackOk != true) "目录已通过：播放未验证/失败也可先保存，状态如实保留"
+                            else if (!r.canSave) "目录未通过：请检查接口地址；也可以先保存稍后再测"
+                            else "目录与播放都通过",
+                            color = TextDim,
+                            fontSize = 10.5.sp,
+                            lineHeight = 14.sp
+                        )
+                    }
                 }
             }
 
@@ -354,6 +423,43 @@ private fun SourceEditDialogV2(source: Source?, onDismiss: () -> Unit) {
                             .padding(horizontal = 16.dp, vertical = 9.dp)
                     )
                 }
+            }
+        }
+    }
+}
+
+/** 测试结果的一行：目录/播放各自显示状态与耗时，未验证/失败与通过区分颜色。 */
+@Composable
+private fun SourceTestLine(
+    label: String,
+    status: String,
+    ok: Boolean,
+    detail: String,
+    ms: Long,
+    pending: Boolean = false
+) {
+    Row(verticalAlignment = Alignment.Top) {
+        Text(label, color = TextDim, fontSize = 11.sp, modifier = Modifier.width(54.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    status,
+                    color = when {
+                        ok -> Mint
+                        pending -> Color(0xFFE8A66A)
+                        else -> Color(0xFFE28A75)
+                    },
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                if (ms > 0L) {
+                    Spacer(Modifier.width(6.dp))
+                    Text("${ms}ms", color = TextDim, fontSize = 10.sp)
+                }
+            }
+            if (detail.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(detail, color = TextSub, fontSize = 10.5.sp, lineHeight = 14.sp)
             }
         }
     }
