@@ -10,7 +10,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -48,6 +50,18 @@ data class ServerPage(
     val offline: Boolean = false
 )
 
+/** 服务端 /api/rank 单条实测结果：分辨率、真实码率、起播耗时与是否确认到媒体流。 */
+data class RankedQuality(
+    val url: String = "",
+    val height: Int = 0,
+    val width: Int = 0,
+    val kbps: Int = 0,
+    val startMs: Int = 0,
+    val verified: Boolean = false,
+    val bitrateUnknown: Boolean = false,
+    val error: String = ""
+)
+
 object ServerApi {
     private val client = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
@@ -60,6 +74,13 @@ object ServerApi {
         .connectTimeout(800, TimeUnit.MILLISECONDS)
         .readTimeout(1200, TimeUnit.MILLISECONDS)
         .callTimeout(1500, TimeUnit.MILLISECONDS)
+        .build()
+
+    /** 批量实测排序：详情页最多等 4.5 秒，服务端慢或没升级就尽快失败退回直连探测。 */
+    private val rankClient = OkHttpClient.Builder()
+        .connectTimeout(1200, TimeUnit.MILLISECONDS)
+        .readTimeout(4000, TimeUnit.MILLISECONDS)
+        .callTimeout(4200, TimeUnit.MILLISECONDS)
         .build()
 
     @Volatile private var probeAt = 0L
@@ -226,6 +247,52 @@ object ServerApi {
     }
 
     fun isOnline(): Boolean = probeOk
+
+    /**
+     * 批量实测排序：POST /api/rank，一次最多 8 条（服务端限制）。
+     * 返回 null 表示服务端不可用/没升级/超时/解析失败，调用方必须退回直连探测并标未验证，
+     * 不能把“没测到”当成“已测最优”。
+     */
+    suspend fun postRank(urls: List<String>): List<RankedQuality>? = withContext(Dispatchers.IO) {
+        val list = urls.filter { it.isNotBlank() }.take(8)
+        if (list.isEmpty()) return@withContext emptyList()
+        try {
+            val body = JSONObject().apply {
+                put("urls", JSONArray().apply { list.forEach { put(it) } })
+            }.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val req = Request.Builder()
+                .url("$SERVER_BASE/api/rank")
+                .header("User-Agent", "YingyinApp/${BuildConfig.VERSION_NAME}")
+                .auth()
+                .post(body)
+                .build()
+            rankClient.newCall(req).execute().use { r ->
+                if (r.code == 401) authRequired = true
+                if (!r.isSuccessful) return@withContext null
+                val raw = r.body?.string() ?: return@withContext null
+                val arr = JSONObject(raw).optJSONArray("lines") ?: return@withContext null
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        add(
+                            RankedQuality(
+                                url = o.optString("url"),
+                                height = o.optInt("height", 0),
+                                width = o.optInt("width", 0),
+                                kbps = o.optInt("kbps", 0),
+                                startMs = o.optInt("startMs", 0),
+                                verified = o.optBoolean("verified", false),
+                                bitrateUnknown = o.optBoolean("bitrateUnknown", false),
+                                error = o.optString("error", "")
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private suspend fun get(path: String): String? = withContext(Dispatchers.IO) {
         try {
@@ -438,7 +505,13 @@ object ServerApi {
                             quality = l.optString("q"),
                             latency = l.optInt("lat", 0),
                             bad = l.optBoolean("bad", false),
-                            recommended = l.optBoolean("rec", false)
+                            recommended = l.optBoolean("rec", false),
+                            height = l.optInt("height", 0),
+                            kbps = l.optInt("kbps", 0),
+                            startMs = l.optInt("startMs", 0),
+                            verified = l.optBoolean("verified", false),
+                            bitrateUnknown = l.optBoolean("bitrateUnknown", false),
+                            probed = l.optBoolean("probed", false)
                         )
                     )
                 }

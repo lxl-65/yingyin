@@ -1,7 +1,7 @@
 {
-  "versionCode": 37,
-  "versionName": "0.3.32",
+  "versionCode": 38,
+  "versionName": "0.3.33",
   "updated": "2026-12-23",
   "apk": "https://lxl-65.github.io/yingyin/yingyin-latest.apk",
-  "notes": "第三轮体验评审收尾：A13 媒体会话/耳机拔出、A17 分段选集、A22 独立筛选游标、A23 自适应网格、A24 目录/播放分测；Web 全屏控制与缓存、可访问性、长列表增量与返回恢复；新增 PC/TV 验证版。"
+  "notes": "统一片源排序：实测分辨率优先、低码率降档、同档70%码率门槛后比起播速度；App 复用服务端 /api/rank 实测结果，测速未完成不标“最优”。"
 }

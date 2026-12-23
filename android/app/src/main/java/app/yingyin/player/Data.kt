@@ -22,6 +22,7 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
@@ -220,8 +221,169 @@ data class Line(
     val quality: String = "",
     val latency: Int = 0,
     val bad: Boolean = false,
-    val recommended: Boolean = false
+    val recommended: Boolean = false,
+    /** 服务端 /api/rank 实测高度（0=未知）；不再用线路名猜 4K。 */
+    val height: Int = 0,
+    /** 实测码率 kbps（0=未知）。 */
+    val kbps: Int = 0,
+    /** 实测起播耗时 ms（<=0 按 999999 参与排序）。 */
+    val startMs: Int = 0,
+    /** 服务端确认解析到真实媒体流；直连兜底探测只能置 false。 */
+    val verified: Boolean = false,
+    /** 服务端测不出码率（如 MP4 无 bit_rate）；kbps<=0 时同样视为未知。 */
+    val bitrateUnknown: Boolean = false,
+    /** 是否已有探测结论（成功或明确失败）；未全部 probed 不能宣称“最优”。 */
+    val probed: Boolean = false
 )
+
+// ---------------------------------------------------------------------------
+// 片源统一排序规则（与 Web public/source-rank.js、docs/SOURCE-RANKING.md 对齐）
+// 优先级：真实可播 > 有效分辨率 > 近优码率门槛 > 起播最快 > 同速比码率。
+// ---------------------------------------------------------------------------
+
+private val RANK_TIERS = intArrayOf(2160, 1080, 720, 480, 360, 240)
+private val RANK_MIN_KBPS = mapOf(
+    2160 to 8000, 1080 to 1800, 720 to 900, 480 to 450, 360 to 250, 240 to 120
+)
+private const val RANK_GATE_RATIO = 0.7
+private const val RANK_SPEED_TIE_MS = 300
+const val RANK_DEFAULT_START_MS = 999999
+
+private fun capForBitrate(kbps: Int): Int {
+    for (t in RANK_TIERS) if (kbps >= (RANK_MIN_KBPS[t] ?: 0)) return t
+    return 240
+}
+
+/** 有效分辨率：实测码率低于该档最低合理码率就折算降档；码率未知不猜、不降档。 */
+fun effectiveHeight(height: Int, kbps: Int): Int {
+    if (height <= 0) return 0
+    if (kbps <= 0) return height
+    return minOf(height, capForBitrate(kbps))
+}
+
+fun effectiveHeight(line: Line): Int = effectiveHeight(line.height, line.kbps)
+
+fun minKbpsForHeight(height: Int): Int {
+    for (t in RANK_TIERS) if (height >= t) return RANK_MIN_KBPS[t] ?: 0
+    return RANK_MIN_KBPS[240] ?: 120
+}
+
+/** 排序后的单条明细：除线路本身外保留有效档位/低码率/门槛出局标记，供测试与 UI 复用。 */
+data class RankedLine(
+    val line: Line,
+    val effectiveHeight: Int,
+    val bitrateUnknown: Boolean,
+    val lowBitrate: Boolean,
+    val gateExcluded: Boolean,
+    val verifiedOk: Boolean
+)
+
+private data class RankEntry(
+    val line: Line,
+    val idx: Int,
+    val effectiveHeight: Int,
+    val bitrateUnknown: Boolean,
+    val lowBitrate: Boolean,
+    val verifiedOk: Boolean,
+    val startMs: Int,
+    var gateExcluded: Boolean = false
+)
+
+private fun rankEntry(line: Line, idx: Int): RankEntry {
+    val h = if (line.height > 0) line.height else 0
+    val kbps = if (line.kbps > 0) line.kbps else 0
+    val eff = effectiveHeight(h, kbps)
+    val start = if (line.startMs > 0) line.startMs else RANK_DEFAULT_START_MS
+    return RankEntry(
+        line = line,
+        idx = idx,
+        effectiveHeight = eff,
+        bitrateUnknown = kbps <= 0,
+        lowBitrate = kbps > 0 && eff > 0 && eff < h,
+        verifiedOk = line.verified && h > 0,
+        startMs = start
+    )
+}
+
+private fun compareRankSpeed(a: RankEntry, b: RankEntry): Int {
+    val d = a.startMs - b.startMs
+    if (kotlin.math.abs(d) > RANK_SPEED_TIE_MS) return d
+    if (b.line.kbps != a.line.kbps) return b.line.kbps - a.line.kbps
+    return a.idx - b.idx
+}
+
+private fun sortRankGroup(group: List<RankEntry>): List<RankEntry> {
+    val known = group.filter { !it.bitrateUnknown }
+    val maxKbps = known.maxOfOrNull { it.line.kbps } ?: 0
+    val eff = group.first().effectiveHeight
+    val gate = if (maxKbps > 0) {
+        maxOf(minKbpsForHeight(eff).toDouble(), RANK_GATE_RATIO * maxKbps)
+    } else 0.0
+    val near = known.filter { it.line.kbps.toDouble() >= gate }
+        .sortedWith { a, b -> compareRankSpeed(a, b) }
+    if (near.isNotEmpty()) {
+        val unknown = group.filter { it.bitrateUnknown }
+            .sortedWith { a, b -> compareRankSpeed(a, b) }
+        val low = group.filter { !it.bitrateUnknown && it.line.kbps.toDouble() < gate }
+            .sortedWith { a, b -> compareRankSpeed(a, b) }
+        low.forEach { it.gateExcluded = true }
+        return near + unknown + low
+    }
+    // 全组都低于门槛时（例如该档只有一条低码率源）整组按速度保留，不能让未知线路挤掉已测线路。
+    return group.sortedWith { a, b -> compareRankSpeed(a, b) }
+}
+
+fun rankLinesMeasuredEntries(lines: List<Line>): List<RankedLine> {
+    val all = lines.mapIndexed { i, l -> rankEntry(l, i) }
+    val verified = all.filter { it.verifiedOk && !it.line.bad }
+    val groups = LinkedHashMap<Int, MutableList<RankEntry>>()
+    for (x in verified) groups.getOrPut(x.effectiveHeight) { mutableListOf() }.add(x)
+    val orderedVerified = ArrayList<RankEntry>()
+    for (h in groups.keys.sortedDescending()) orderedVerified.addAll(sortRankGroup(groups[h].orEmpty()))
+    val verifiedIdx = verified.map { it.idx }.toSet()
+    val rest = all.filter { it.idx !in verifiedIdx }
+    val unverified = rest.filter { !it.line.bad }.sortedBy { it.idx }
+    val bad = rest.filter { it.line.bad }.sortedBy { it.idx }
+    return (orderedVerified + unverified + bad).map {
+        RankedLine(
+            line = it.line,
+            effectiveHeight = it.effectiveHeight,
+            bitrateUnknown = it.bitrateUnknown,
+            lowBitrate = it.lowBitrate,
+            gateExcluded = it.gateExcluded,
+            verifiedOk = it.verifiedOk
+        )
+    }
+}
+
+/** 纯排序函数：不碰网络、不改输入，规则与 JS 共享模块逐条一致。 */
+fun rankLinesMeasured(lines: List<Line>): List<Line> = rankLinesMeasuredEntries(lines).map { it.line }
+
+/** 全部线路都有探测结论（成功或明确失败）才算测完；测完前不得宣称“最优”。 */
+fun isRankComplete(lines: List<Line>): Boolean = lines.isNotEmpty() && lines.all { it.probed }
+
+fun measuredHeightLabel(height: Int): String = when {
+    height >= 2160 -> "4K"
+    height > 0 -> "${height}P"
+    else -> ""
+}
+
+/**
+ * 线路卡实测主标签：`实测 1080P · 4.0Mbps · 0.6s`；
+ * 低码率降档显示 `实测 1080P（码率偏低，折算 480P）`；测不出码率明确写“码率未知”。
+ */
+fun lineMeasuredLabel(line: Line): String {
+    if (!line.verified || line.height <= 0) return ""
+    val eff = effectiveHeight(line)
+    val head = "实测 ${measuredHeightLabel(line.height)}"
+    if (line.kbps > 0 && eff > 0 && eff < line.height) {
+        return "$head（码率偏低，折算 ${measuredHeightLabel(eff)}）"
+    }
+    val parts = mutableListOf(head)
+    parts += if (line.kbps > 0) String.format(Locale.US, "%.1fMbps", line.kbps / 1000.0) else "码率未知"
+    if (line.startMs > 0) parts += String.format(Locale.US, "%.1fs", line.startMs / 1000.0)
+    return parts.joinToString(" · ")
+}
 data class Detail(
     val item: Item,
     val lines: List<Line>,
@@ -1524,19 +1686,51 @@ object Repo {
         }.sortedWith(compareByDescending<Item> { it.srcs }.thenByDescending { it.score })
     }
 
-    private suspend fun probeLines(lines: List<Line>): List<Line> = supervisorScope {
+    /** 线路探测地址：优先第一条直链媒体，其次任意一集。 */
+    private fun probeUrl(line: Line): String? =
+        (line.eps.firstOrNull { looksMedia(it.url) } ?: line.eps.firstOrNull())?.url
+
+    /** 把 /api/rank 的结果填进线路；失败/未验证不能冒充实测最优。 */
+    private fun applyRanked(line: Line, q: RankedQuality): Line = line.copy(
+        height = q.height.coerceAtLeast(0),
+        kbps = q.kbps.coerceAtLeast(0),
+        startMs = q.startMs.coerceAtLeast(0),
+        verified = q.verified,
+        bitrateUnknown = q.bitrateUnknown || q.kbps <= 0,
+        probed = true,
+        latency = if (q.startMs > 0) q.startMs else line.latency,
+        bad = !q.verified,
+        recommended = q.verified
+    )
+
+    /**
+     * 旧直连探测：只确认首集能读到媒体流并记录延迟，测不到分辨率和码率。
+     * 结果必须 verified=false / height=0 / kbps=0，只作为服务端不可用时的兜底。
+     */
+    private suspend fun directProbe(lines: List<Line>, deadline: Long): List<Line> = supervisorScope {
         lines.map { line ->
             async(Dispatchers.IO) {
                 val ep = line.eps.firstOrNull { looksMedia(it.url) } ?: line.eps.firstOrNull()
-                if (ep == null) return@async line.copy(bad = true)
+                if (ep == null) return@async line.copy(
+                    bad = true, probed = true, verified = false,
+                    height = 0, kbps = 0, bitrateUnknown = true
+                )
+                val left = deadline - System.currentTimeMillis()
+                if (left <= 0) return@async line.copy(
+                    probed = true, verified = false, height = 0, kbps = 0, bitrateUnknown = true
+                )
                 val t0 = System.currentTimeMillis()
-                val ok = try {
-                    val req = Request.Builder()
+                val call = probeHttp.newCall(
+                    Request.Builder()
                         .url(ep.url)
                         .header("User-Agent", UA)
                         .apply { if (!ep.url.contains(".m3u8", true)) header("Range", "bytes=0-1023") }
                         .build()
-                    probeHttp.newCall(req).execute().use { r ->
+                )
+                // 兜底探测也不能拖过总预算：按剩余时间收紧单次 call 超时。
+                try { call.timeout().timeout(left.coerceAtMost(2000L), TimeUnit.MILLISECONDS) } catch (_: Throwable) { }
+                val ok = try {
+                    call.execute().use { r ->
                         if (r.code !in 200..399) false
                         else {
                             val ct = r.header("Content-Type")?.lowercase().orEmpty()
@@ -1552,22 +1746,93 @@ object Repo {
                 } catch (_: Exception) {
                     false
                 }
+                val ms = (System.currentTimeMillis() - t0).toInt()
                 line.copy(
-                    latency = (System.currentTimeMillis() - t0).toInt(),
+                    latency = ms,
                     bad = !ok,
-                    recommended = ok
+                    recommended = ok,
+                    verified = false,
+                    height = 0,
+                    kbps = 0,
+                    bitrateUnknown = true,
+                    probed = true
                 )
             }
         }.awaitAll()
     }
 
-    private fun rankLines(lines: List<Line>): List<Line> =
-        lines.sortedWith(
-            compareBy<Line> { it.bad }
-                .thenByDescending { it.recommended }
-                .thenBy { if (it.latency <= 0) Int.MAX_VALUE else it.latency }
-                .thenByDescending { if (it.quality.contains("4K", true)) 1 else 0 }
-        )
+    /**
+     * 线路实测：优先分批调 PC 服务端 /api/rank（每批 ≤8，总等待 ≤4.5 秒）拿真实分辨率/码率/起播耗时；
+     * 服务端不可用/失败/漏返回时才退回直连探测，并明确标未验证，不能把延迟当画质最优。
+     */
+    private suspend fun probeLines(lines: List<Line>): List<Line> {
+        if (lines.isEmpty()) return lines
+        val deadline = System.currentTimeMillis() + 4300L
+        val out = arrayOfNulls<Line>(lines.size)
+        val pending = ArrayList<Int>()
+        for (i in lines.indices) {
+            if (probeUrl(lines[i]) == null) {
+                out[i] = lines[i].copy(
+                    bad = true, probed = true, verified = false,
+                    height = 0, kbps = 0, bitrateUnknown = true
+                )
+            } else pending.add(i)
+        }
+
+        var pos = 0
+        while (pos < pending.size) {
+            val batchIdx = pending.subList(pos, minOf(pos + 8, pending.size))
+            val urls = batchIdx.map { probeUrl(lines[it]).orEmpty() }
+            val left = deadline - System.currentTimeMillis()
+            if (left <= 0) break
+            val res = try {
+                withTimeoutOrNull(left) { ServerApi.postRank(urls) }
+            } catch (_: Throwable) {
+                null
+            }
+            if (res == null) break   // 服务端不可用/超时：剩下的全部走直连兜底
+            val byUrl = res.associateBy { it.url }
+            for ((k, lineIdx) in batchIdx.withIndex()) {
+                byUrl[urls[k]]?.let { out[lineIdx] = applyRanked(lines[lineIdx], it) }
+            }
+            pos += batchIdx.size
+        }
+
+        // 服务端没测到（不可用/失败/漏返回/超出总预算）的线路退回直连探测。
+        val fallback = lines.indices.filter { out[it] == null }
+        if (fallback.isNotEmpty()) {
+            val left = deadline - System.currentTimeMillis()
+            val direct = if (left > 0) {
+                try {
+                    withTimeoutOrNull(left) { directProbe(fallback.map { lines[it] }, deadline) } ?: emptyList()
+                } catch (_: Throwable) {
+                    emptyList()
+                }
+            } else emptyList()
+            for ((k, lineIdx) in fallback.withIndex()) {
+                out[lineIdx] = direct.getOrNull(k) ?: lines[lineIdx].copy(
+                    verified = false, height = 0, kbps = 0,
+                    bitrateUnknown = true, probed = true
+                )
+            }
+        }
+        return out.mapIndexed { i, l ->
+            l ?: lines[i].copy(
+                verified = false, height = 0, kbps = 0,
+                bitrateUnknown = true, probed = true
+            )
+        }
+    }
+
+    private fun rankLines(lines: List<Line>): List<Line> = rankLinesMeasured(lines)
+
+    /** 对详情做统一实测排序：已全部 probed 的线路不重复探测；默认首条即 rankLines 结果。 */
+    suspend fun probeAndRank(detail: Detail): Detail {
+        if (detail.lines.isEmpty()) return detail
+        val probed = if (detail.lines.all { it.probed }) detail.lines
+        else withTimeoutOrNull(4500) { probeLines(detail.lines) } ?: detail.lines
+        return detail.copy(lines = rankLines(probed))
+    }
 
     private fun combineDetails(item: Item, details: List<Detail>): Detail? {
         if (details.isEmpty()) return null
@@ -1663,8 +1928,7 @@ object Repo {
 
         val merged = combineDetails(item, details)
         if (merged == null) return@supervisorScope null
-        // 线路探测总等待上限 4.5 秒：超时的先按已有顺序（直链优先）展示，不让全部线路等最慢的一条。
-        val probed = withTimeoutOrNull(4500) { probeLines(merged.lines) } ?: merged.lines
-        merged.copy(lines = rankLines(probed))
+        // 线路实测总等待上限 4.5 秒：优先服务端 /api/rank，超时/失败才退回直连并标未验证。
+        probeAndRank(merged)
     }
 }

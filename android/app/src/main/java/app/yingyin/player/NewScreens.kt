@@ -2119,6 +2119,8 @@ fun DetailScreenV2(
     var selectedEp by remember(item.sid, item.id) { mutableStateOf(0) }
     // 用户手动选过线路/集之后，后台刷新回来的新数据不能再把选择重置回历史位置。
     var userPicked by remember(item.sid, item.id) { mutableStateOf(false) }
+    // 已开播（含续播自动起播）后只重排列表，不把用户正在看的线路切走。
+    var playStarted by remember(item.sid, item.id) { mutableStateOf(false) }
     // A17：超大选集分段显示（每 100 集一段），只渲染当前段的选集按钮，不再一次创建全部上千个。
     var epSegment by remember(item.sid, item.id) { mutableStateOf(0) }
     var descOpen by remember(item.sid, item.id) { mutableStateOf(false) }
@@ -2143,20 +2145,25 @@ fun DetailScreenV2(
         val online = try { ServerApi.probe() } catch (e: Exception) { false }
         val fresh = try {
             if (online && item.entries.isNotEmpty()) {
-                ServerApi.detail(item)?.takeIf { it.lines.isNotEmpty() } ?: Repo.detail(item)
+                val fromServer = ServerApi.detail(item)?.takeIf { it.lines.isNotEmpty() }
+                // 服务端详情也走同一套 App 侧实测排序：/api/rank 拿分辨率/码率，失败才退回直连。
+                if (fromServer != null) Repo.probeAndRank(fromServer) else Repo.detail(item)
             } else {
                 Repo.detail(item)
             }
         } catch (e: Exception) { null }
         if (fresh != null && fresh.lines.isNotEmpty()) {
+            val prevLineName = detail?.lines?.getOrNull(selectedLine)?.from
             val prevEpName = detail?.lines?.getOrNull(selectedLine)?.eps?.getOrNull(selectedEp)?.name
             detail = fresh
             Repo.saveDetail(item, fresh)
-            if (!hadDetail || !userPicked) {
+            if (!hadDetail || (!userPicked && !playStarted)) {
                 selectedLine = resumeLineIndex(fresh.lines, resumeLine)
                 selectedEp = initialEpIndex(fresh.lines.getOrNull(selectedLine))
             } else {
-                selectedLine = selectedLine.coerceIn(0, fresh.lines.lastIndex)
+                // 已手动选线/已开播：按线路名找回同一条线，列表重排也不自动切走。
+                val keep = prevLineName?.let { name -> fresh.lines.indexOfFirst { it.from == name } } ?: -1
+                selectedLine = (if (keep >= 0) keep else selectedLine).coerceIn(0, fresh.lines.lastIndex)
                 val nl = fresh.lines[selectedLine]
                 val hit = epIndexByName(nl, prevEpName.orEmpty())
                 selectedEp = if (hit >= 0) hit else selectedEp.coerceIn(0, maxOf(0, nl.eps.lastIndex))
@@ -2202,6 +2209,7 @@ fun DetailScreenV2(
     LaunchedEffect(item.sid, item.id, loading, detail, autoPlay) {
         if (autoPlay && !autoPlayed && !loading && line != null && episodes.isNotEmpty()) {
             autoPlayed = true
+            playStarted = true
             val idx = selectedEp.coerceIn(0, episodes.lastIndex)
             val rlIdx = resumeLineIndex(lines, resumeLine)
             val confirmed = epIndexByName(line, resumeEpName)
@@ -2362,7 +2370,10 @@ fun DetailScreenV2(
                             Modifier.fillMaxWidth().height(48.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(Accent)
-                                .clickable { onPlay(dLines, playIdx, currentLine, playStart, playNotice) },
+                                .clickable {
+                                    playStarted = true
+                                    onPlay(dLines, playIdx, currentLine, playStart, playNotice)
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -2386,6 +2397,16 @@ fun DetailScreenV2(
                             Text("播放线路", color = TextMain, fontFamily = Serif, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.width(7.dp))
                             Text("${dLines.size} 条", color = TextDim, fontSize = 11.sp, modifier = Modifier.padding(bottom = 2.dp))
+                            Spacer(Modifier.weight(1f))
+                            // 全部线路都有探测结论（成功或明确失败）才叫“最优”；否则只能叫“当前最优”。
+                            val probedCount = dLines.count { it.probed }
+                            val rankComplete = isRankComplete(dLines) && dLines.any { it.verified && it.height > 0 && !it.bad }
+                            Text(
+                                if (rankComplete) "最优" else "测速中 $probedCount/${dLines.size} · 当前最优",
+                                color = if (rankComplete) AccentSoft else TextDim,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(bottom = 2.dp)
+                            )
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -2421,9 +2442,10 @@ fun DetailScreenV2(
                                 val l = dLines[idx]
                                 val active = idx == lineIdx
                                 val q = qualityInfoOf(l)
+                                val measured = lineMeasuredLabel(l)
                                 Column(
                                     Modifier
-                                        .width(132.dp)
+                                        .width(150.dp)
                                         .clip(RoundedCornerShape(11.dp))
                                         .background(if (active) AccentDark else Panel)
                                         .border(1.dp, if (active) Accent.copy(alpha = 0.55f) else Stroke.copy(alpha = 0.75f), RoundedCornerShape(11.dp))
@@ -2464,15 +2486,18 @@ fun DetailScreenV2(
                                     }
                                     Spacer(Modifier.height(5.dp))
                                     val lineMeta = buildList {
+                                        // 实测画质优先展示分辨率/码率/耗时；低码率会明确写“折算”而不是假高清。
+                                        if (measured.isNotBlank()) add(measured)
                                         // 4K 已在上方徽标展示；其它清晰度/未知状态在这里说明来源。
-                                        if (q.declared != "4K") add(q.shortLabel)
+                                        else if (q.declared != "4K") add(q.shortLabel)
                                         add("${l.eps.size} 集")
                                     }.joinToString(" · ")
                                     Text(
                                         lineMeta,
                                         color = if (active) AccentSoft.copy(alpha = 0.8f) else TextDim,
                                         fontSize = 11.sp,
-                                        maxLines = 1,
+                                        lineHeight = 15.sp,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }

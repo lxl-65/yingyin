@@ -1,0 +1,27 @@
+{
+  "highResVsHighBitrate": [
+    {"id":"720p-5000","height":720,"kbps":5000,"startMs":200,"verified":true,"probed":true},
+    {"id":"1080p-2500","height":1080,"kbps":2500,"startMs":900,"verified":true,"probed":true}
+  ],
+  "lowBitrateFakeHD": [
+    {"id":"1080p-500","height":1080,"kbps":500,"startMs":100,"verified":true,"probed":true},
+    {"id":"720p-2000","height":720,"kbps":2000,"startMs":800,"verified":true,"probed":true}
+  ],
+  "bitrateGate": [
+    {"id":"1080p-2000","height":1080,"kbps":2000,"startMs":300,"verified":true,"probed":true},
+    {"id":"1080p-5000","height":1080,"kbps":5000,"startMs":2000,"verified":true,"probed":true},
+    {"id":"1080p-4000","height":1080,"kbps":4000,"startMs":600,"verified":true,"probed":true}
+  ],
+  "speedTie": [
+    {"id":"bitrate-higher","height":1080,"kbps":4000,"startMs":500,"verified":true,"probed":true},
+    {"id":"faster-slightly","height":1080,"kbps":3500,"startMs":700,"verified":true,"probed":true}
+  ],
+  "singleLow": [
+    {"id":"only-low","height":1080,"kbps":1000,"startMs":900,"verified":true,"probed":true},
+    {"id":"unknown-1","height":0,"kbps":0,"startMs":100,"verified":false,"probed":true,"error":"no video"}
+  ],
+  "incomplete": [
+    {"id":"a","height":1080,"kbps":4000,"startMs":500,"verified":true,"probed":true},
+    {"id":"b","height":0,"kbps":0,"startMs":0,"verified":false,"probed":false}
+  ]
+}
