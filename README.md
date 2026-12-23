@@ -1,57 +1,47 @@
-# 影视仓 App
+# 影视仓
 
-Android 端影视聚合播放器，包名 `app.yingyin.player`。
+Android 影视聚合播放器，包名 `app.yingyin.player`。手机端可独立使用，也可在同一个 Wi-Fi 下连接家里 PC 的「放映厅」服务，获得精选片单和更稳定的线路。
 
-## 运行方式
+## 功能
 
-- **独立模式（默认）**：手机直接访问 26 个内置采集源，首页、分类、搜索、详情、播放都不需要家里电脑。连上 PC 后按服务端返回的 27 个源显示（26 条采集源 + 小鸡本地源），所以「我的」可能出现 26 / 27 两种口径。
-- **家庭增强模式（可选）**：如果手机和 PC 在同一个 Wi-Fi，App 启动时会用 1.5 秒探测 PC 的 `http://192.168.5.4:8899`（可在「我的 → PC 放映厅」改地址）。探测成功才使用 PC 的精选片单、分类和小鸡 4K 线路；失败自动完全走本地，不拖慢。
-- 手机/平板浏览器也打开启动日志里的「手机/平板（同一 Wi-Fi）」地址；不要用 `100.x` 的 Tailscale 地址，除非手机上也装了并登录同一个 Tailscale 账号。
-- 朋友手机没有 PC、IP 变化、PC 关机，都走独立模式。
-
-## 关键行为
-
-- 搜索：26 个源并发，单源最多 3.6 秒，先回来的先显示；同一关键词缓存 10 分钟；新搜索会取消旧搜索。
-- 分类：按 `docs/sub.json` 的 `map` 抓每个源真实子分类，最多同时抓 3 个子类；筛选支持类型/地区/年份。
-- 详情：同一部片的多源同时展开，合并线路；每条线路探测第一集，健康的按延迟排前面。
-- 播放：跳过体检坏线；缓冲中播放位置超过 8 秒没有前进就自动换下一条（不是只看位置是否为 0）；暂停状态切线路后保持暂停。
-- 私密：默认关闭，首页/分类/搜索/详情都不显示；设置里手动打开才出现。
-- 海报（0.3.21 起）：高清图由服务端统一提供 —— 服务器按「片名+年份」查 TMDB，列表给 w500、详情/背景给 w1280，字段 `hpic`；App 端大图/详情背景优先用 `hpic`，小卡用 `pic`，没有 `hpic` 就回退源站图。PC 放映厅不在时仍走源站原图。
-
-## 发版规则
-
-- 每次公开发布只加 **0.0.1**（`0.3.21 → 0.3.22`），`versionCode` 同步 +1；不跳号、不复用旧号。
-- GitHub Release 标题用 `影视仓 x.y.z · <一句话>`，说明同一句即可；没有大改动就写「优化：<一句话>」，不再堆长文。
-- 历史里 `0.1.2 → 0.3.3`、`0.3.9 → 0.3.17` 是早期未发布的内部迭代；`0.3.20` 也只在本机装过、未发布，直接发 `0.3.21`，之后按顺序连续发。
-- 升序版本表见 `docs/RELEASES.md`；最近一版的交接说明见 `docs/HANDOFF-0.3.33.md`。
+- **独立模式（默认）**：手机直接访问内置采集源，首页、分类、搜索、详情、播放不依赖家里电脑。
+- **家庭增强模式（可选）**：启动时短暂探测局域网内的 PC 服务；探测成功才使用 PC 的精选片单、分类和增强线路，失败自动回退到本地，不拖慢启动。
+- **多源聚合**：同一部片合并多个采集源的线路；搜索并发请求，先返回先显示；详情统一展示线路。
+- **片源实测排序**：以真实可播放为前提，按实测分辨率优先；低码率假高清会按档位折算降档；同一清晰度档内保留码率达到最高码率 70% 及以上的线路，再选起播最快的；速度差在 300ms 内时码率高者优先。全部线路测完前只显示「测速中 x/y · 当前最优」，不提前宣称最优。
+- **播放体验**：续播、换线后保持进度、暂停语义、字幕/音轨、自动连播、失败分类与重试、媒体会话与耳机拔出暂停。
+- **浏览**：分类筛选与分页、收藏与历史、高清海报、自定义源。
+- **隐私**：私密内容默认关闭，需在设置里手动开启。
 
 ## 构建
 
 ```bash
 cd android
-./gradlew assembleRelease --console=plain   # 首次会用 gradle-wrapper.properties 的镜像下载 Gradle 8.7
+./gradlew assembleRelease --console=plain
 ```
 
-APK：`android/app/build/outputs/apk/release/app-release.apk`
+APK 输出：`android/app/build/outputs/apk/release/app-release.apk`
 
-## 发版检查
+单元测试：
 
 ```bash
-node tools/qa/standalone_sources.mjs
-python tools/qa/phone_smoke.py
-./gradlew testDebugUnitTest
+cd android
+./gradlew testDebugUnitTest --console=plain
 ```
 
-详见 `docs/SOURCES.md`。
+## 发版节奏
 
----
+- **按批次发布**：一组相关改动完成、验收通过后，才发一次公开版本；不再为每个小修复单独发 Release，也不在一天内连续发多个小版本。
+- 批次进行中的修复只记录在 `CHANGELOG.md` 和交接文档；批次结束后统一递增版本号、更新 APK 与 `docs/version.json`，再发 GitHub Release。
+- GitHub Releases **只保留最新稳定版**；历史版本的说明按主题归档在 [docs/RELEASES.md](docs/RELEASES.md)，不再保留旧的 Release 和 tag。
+- 版本号格式 `x.y.z`；版本号在同一批次内不重复使用。
+
+## 目录
+
+- `android/`：Android 工程（Kotlin / Jetpack Compose / Media3）
+- `docs/`：版本记录、交接说明、安装包与更新清单
+- `tools/qa/`：真机冒烟脚本
+- `prototype/`：早期原型与验证小样
 
 ## 许可
 
-本仓库采用 **MIT + NO CLAUDE License (MITNC-1.0)**。
-
-[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
-
-- 对**除 Anthropic, PBC 以外**的任何人：MIT 式自由授权——可使用、修改、合并、再分发、再许可、售卖。
-- 对 **Anthropic, PBC**（含其关联方、代其行事的人员、其爬虫/模型/产品以及训练、后训练、蒸馏、评测管线）：不授予任何权利，并明示保留全部文本与数据挖掘权。
-- 这是 source-available 许可，不是 OSI 开源许可（OSD 第 5 条不允许针对特定主体设限）；协议原文见 [LICENSE](LICENSE)，通用文本来自 https://github.com/the-shop/mitnc 。
+本仓库采用 **MIT + NO CLAUDE License (MITNC-1.0)**，详见 [LICENSE](LICENSE)。
